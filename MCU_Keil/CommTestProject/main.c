@@ -4,18 +4,35 @@
 
 #define SLAVE_ID 1
 #define RX_CAPACITY 8
+#define FIRMWARE_VERSION 0x0202
+#define ADC_STEP_MS 500U
+#define ADC_CYCLE_STEPS 40U
 
 static xdata unsigned char response[47];
 static unsigned int outputs;
 static unsigned char commands;
 static unsigned int failsafe_seconds = 5;
 static unsigned int last_request;
-static unsigned int code adc_values[20] = {
-    100, 101, 102, 103, 104,
-    250, 251, 252, 253, 254,
-    500, 501, 502, 503, 504,
-    750, 751, 752, 753, 754
-};
+static unsigned short adc_last_step;
+static unsigned char adc_step;
+
+static void advance_adc_demo(unsigned short now)
+{
+    unsigned short elapsed = (unsigned short)(now - adc_last_step);
+    unsigned int steps = elapsed / ADC_STEP_MS;
+    if (steps) {
+        adc_last_step += steps * ADC_STEP_MS;
+        adc_step = (unsigned char)((adc_step + steps) % ADC_CYCLE_STEPS);
+    }
+}
+
+static unsigned int adc_demo_sample(unsigned int index)
+{
+    unsigned int channel = index / 5U;
+    unsigned int step = (adc_step + channel * 9U) % ADC_CYCLE_STEPS;
+    if (step > 20U) step = ADC_CYCLE_STEPS - step;
+    return 20U + step * 48U + index % 5U;
+}
 
 static unsigned int crc16(unsigned char *buf, unsigned char length)
 {
@@ -97,11 +114,11 @@ static void handle_frame(unsigned char port, unsigned char *request)
         response[2] = (unsigned char)(count * 2);
         for (i = 0; i < count; ++i) {
             if (fn == 3) {
-                value = (address + i == 0) ? 0x0201 :
+                value = (address + i == 0) ? FIRMWARE_VERSION :
                         (address + i == 1) ? SLAVE_ID :
                         (address + i == 2) ? failsafe_seconds : 1;
             } else {
-                value = (address + i < 20) ? adc_values[address + i] : 3;
+                value = (address + i < 20) ? adc_demo_sample(address + i) : 3;
             }
             response[3 + i * 2] = (unsigned char)(value >> 8);
             response[4 + i * 2] = (unsigned char)value;
@@ -162,9 +179,11 @@ void main(void)
     timer_init();
     serial_init();
     serial_start();
+    adc_last_step = timer_now();
     outputs = 0;
     commands = 0;
     while (1) {
+        advance_adc_demo(timer_now());
         if ((outputs || commands) &&
             (unsigned int)(timer_now() - last_request) >= failsafe_seconds * 1000U) {
             outputs = 0;
