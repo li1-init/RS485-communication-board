@@ -1,0 +1,85 @@
+C51 COMPILER V9.54   AD_TEST_MAIN                                                          11/28/2026 14:00:10 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE AD_TEST_MAIN
+OBJECT MODULE PLACED IN .\Objects\ad_test_main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE ad_test_main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(
+                    -.\Listings\ad_test_main.lst) TABS(2) OBJECT(.\Objects\ad_test_main.obj)
+
+line level    source
+
+   1          /**
+   2           * @file ad_test_main.c
+   3           * @brief 定时采集四路模拟端子，并通过板载 USB 串口输出原始值。
+   4           */
+   5          #include "test_adc.h"
+   6          #include "test_board.h"
+   7          #include "test_report.h"
+   8          
+   9          #define AD_REPORT_TICKS BOARD_TICKS_PER_SECOND /* 每秒采集并发送一组四路读数。 */
+  10          
+  11          /**
+  12           * @brief 关闭板上输出，然后循环采样并报告四路 ADC。
+  13           */
+  14          void main(void)
+  15          {
+  16   1          AdcInitStatus adc_status;                   /* 保存初始化成败及失败阶段，供后续串口�
+             -��告。 */
+  17   1          uint8_t pin_config = 0U;                    /* 保存上电配置后的 P1ASF 快照，初值表示尚
+             -未回读。 */
+  18   1          uint8_t index;                              /* 遍历实板 ADC1～ADC4，索引范围为 0～3。 */
+  19   1          uint16_t last_report;                       /* 上一组开始采样时的 Timer0 节拍。 */
+  20   1          uint16_t now;                               /* 本轮轮询读取的 Timer0 节拍。 */
+  21   1          uint16_t samples[ADC_TEST_CHANNEL_COUNT];   /* 暂存同一轮的四路 10 位原始结果或失败标
+             -记。 */
+  22   1      
+  23   1          if (!Board_Init())                         /* 时基或串口未能初始化时，不启动 ADC 流程
+             -。 */
+  24   1          {
+  25   2              while (true)                           /* 保持输出关闭，仅由复位结束此状态。 */
+  26   2              {
+  27   3              }
+  28   2          }
+  29   1          Board_SelectOutput(0U);                     /* 显式关闭全部低有效光耦输出。 */
+  30   1          adc_status = Adc_Init(&pin_config);          /* 记录首次初始化结果及寄存器快照。 */
+  31   1          last_report = (uint16_t)(Board_Now() - AD_REPORT_TICKS); /* 第一组无需等待一个周期。 */
+  32   1          while (true)                               /* 轮询时基，不用整秒的阻塞延时。 */
+  33   1          {
+  34   2              now = Board_Now();                     /* 取得可跨回绕计算的当前节拍。 */
+  35   2              if ((uint16_t)(now - last_report) < AD_REPORT_TICKS) /* 未到本轮的采样时间。 */
+  36   2              {
+  37   3                  continue;                         /* 本轮无需占用 ADC 或串口。 */
+  38   3              }
+  39   2              last_report = now;                     /* 记录采样起点，串口发送不累加到采样周�
+             -�。 */
+  40   2              if (adc_status != ADC_INIT_OK)         /* ADC 未就绪时不采样，报告首次失败原因。 
+             -*/
+  41   2              {
+  42   3                  (void)Report_AdInitError(adc_status); /* 串口超时则等到下一周期再发。 */
+  43   3                  continue;                          /* 跳过四路采样，等待人工检查并复位。 */
+  44   3              }
+  45   2              for (index = 0U; index < ADC_TEST_CHANNEL_COUNT; ++index) /* 先依次采齐四路，再统一打�
+             -��。 */
+  46   2              {
+  47   3                  samples[index] = Adc_Read(index);   /* 即使单路超时，其余通道也继续采集。 */
+C51 COMPILER V9.54   AD_TEST_MAIN                                                          11/28/2026 14:00:10 PAGE 2   
+
+  48   3              }
+  49   2              (void)Report_AdSamples(samples, ADC_TEST_CHANNEL_COUNT, pin_config); /* 同组发送配置快照�
+             -�四路读数。 */
+  50   2          }
+  51   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    113    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----      13
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

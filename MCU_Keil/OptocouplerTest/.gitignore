@@ -1,0 +1,17 @@
+Objects/
+Listings/
+*.uvgui*
+*.uvopt
+*.bak
+*.lnp
+*.dep
+*.hex
+*.lst
+*.obj
+*.map
+*.plg
+*.axf
+*.htm
+*.sct
+*.bat
+*.ini

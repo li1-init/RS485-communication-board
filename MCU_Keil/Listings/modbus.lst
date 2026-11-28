@@ -1,0 +1,261 @@
+C51 COMPILER V9.54   MODBUS                                                                11/21/2026 11:58:08 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE MODBUS
+OBJECT MODULE PLACED IN .\Objects\modbus.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE modbus.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\List
+                    -ings\modbus.lst) TABS(2) OBJECT(.\Objects\modbus.obj)
+
+line level    source
+
+   1          #include "modbus.h"
+   2          #include "adc.h"
+   3          #include "board.h"
+   4          #include "serial.h"
+   5          #include "timer.h"
+   6          
+   7          #define MODBUS_RESPONSE_CAPACITY 47
+   8          
+   9          static xdata unsigned char response[MODBUS_RESPONSE_CAPACITY];
+  10          static unsigned int direct_outputs;
+  11          static unsigned char commands;
+  12          static unsigned char slave_id = MODBUS_SLAVE_DEFAULT;
+  13          static unsigned int failsafe_ms = MODBUS_FAILSAFE_DEFAULT_MS;
+  14          static unsigned int last_valid_request;
+  15          static unsigned int last_owner_request;
+  16          static unsigned char online;
+  17          static unsigned char control_port = 0xFF;
+  18          
+  19          static unsigned int crc16(const unsigned char *bytes, unsigned char count)
+  20          {
+  21   1          unsigned int crc = 0xFFFF;
+  22   1          unsigned char shift;
+  23   1          while (count--) {
+  24   2              crc ^= *bytes++;
+  25   2              for (shift = 0; shift < 8; ++shift)
+  26   2                  crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1;
+  27   2          }
+  28   1          return crc;
+  29   1      }
+  30          
+  31          static void send_frame(unsigned char port, unsigned char *frame,
+  32                                 unsigned char count)
+  33          {
+  34   1          unsigned int crc = crc16(frame, count);
+  35   1          frame[count] = (unsigned char)crc;
+  36   1          frame[count + 1] = (unsigned char)(crc >> 8);
+  37   1          serial_send(port, frame, count + 2);
+  38   1      }
+  39          
+  40          static void exception(unsigned char port, unsigned char fn,
+  41                                unsigned char error)
+  42          {
+  43   1          response[0] = slave_id;
+  44   1          response[1] = fn | 0x80;
+  45   1          response[2] = error;
+  46   1          send_frame(port, response, 3);
+  47   1      }
+  48          
+  49          static unsigned int input_bits(void)
+  50          {
+  51   1          return commands | ((board_inputs() & 0x7F) << 5);
+  52   1      }
+  53          
+  54          static void handle_request(unsigned char port, const unsigned char *request,
+C51 COMPILER V9.54   MODBUS                                                                11/21/2026 11:58:08 PAGE 2   
+
+  55                                     unsigned char length)
+  56          {
+  57   1          unsigned int crc, address, count, value, i, bytes, bits, physical;
+  58   1          unsigned char fn, broadcast, active;
+  59   1          if (length != 8) return;
+  60   1          broadcast = request[0] == 0;
+  61   1          if (request[0] != slave_id && !broadcast) return;
+  62   1          crc = request[6] | ((unsigned int)request[7] << 8);
+  63   1          if (crc16(request, 6) != crc) return;
+  64   1          fn = request[1];
+  65   1          if (broadcast && fn != 5 && fn != 6) return;
+  66   1          address = ((unsigned int)request[2] << 8) | request[3];
+  67   1          count = ((unsigned int)request[4] << 8) | request[5];
+  68   1          last_valid_request = timer_now();
+  69   1          online = 1;
+  70   1          if (control_port == port) last_owner_request = timer_now();
+  71   1          response[0] = slave_id;
+  72   1          response[1] = fn;
+  73   1      
+  74   1          if (fn == 1 || fn == 2) {
+  75   2              if (!count || count > (fn == 1 ? 17 : 24)) {
+  76   3                  exception(port, fn, 3);
+  77   3                  return;
+  78   3              }
+  79   2              if (address >= (fn == 1 ? 17 : 24) ||
+  80   2                  count > (fn == 1 ? 17 : 24) - address) {
+  81   3                  exception(port, fn, 2);
+  82   3                  return;
+  83   3              }
+  84   2              bits = input_bits();
+  85   2              physical = board_inputs();
+  86   2              bytes = (count + 7) / 8;
+  87   2              response[2] = (unsigned char)bytes;
+  88   2              for (i = 0; i < bytes; ++i) response[3 + i] = 0;
+  89   2              for (i = 0; i < count; ++i) {
+  90   3                  value = address + i;
+  91   3                  if (fn == 2 && value >= 12)
+  92   3                      active = (physical & (1U << (value - 12))) != 0;
+  93   3                  else if (fn == 2)
+  94   3                      active = (bits & (1U << value)) != 0;
+  95   3                  else if (value < 12)
+  96   3                      active = (direct_outputs & (1U << value)) != 0;
+  97   3                  else
+  98   3                      active = (commands & (1U << (value - 12))) != 0;
+  99   3                  if (active)
+ 100   3                      response[3 + i / 8] |= (unsigned char)(1U << (i % 8));
+ 101   3              }
+ 102   2              send_frame(port, response, (unsigned char)(3 + bytes));
+ 103   2              return;
+ 104   2          }
+ 105   1      
+ 106   1          if (fn == 4 || fn == 3) {
+ 107   2              if (!count || count > (fn == 4 ? 21 : 4)) {
+ 108   3                  exception(port, fn, 3);
+ 109   3                  return;
+ 110   3              }
+ 111   2              if (address >= (fn == 4 ? 21 : 4) ||
+ 112   2                  count > (fn == 4 ? 21 : 4) - address) {
+ 113   3                  exception(port, fn, 2);
+ 114   3                  return;
+ 115   3              }
+ 116   2              response[2] = (unsigned char)(count * 2);
+C51 COMPILER V9.54   MODBUS                                                                11/21/2026 11:58:08 PAGE 3   
+
+ 117   2              for (i = 0; i < count; ++i) {
+ 118   3                  if (fn == 4) {
+ 119   4                      value = address + i < 20
+ 120   4                            ? adc_sample((unsigned char)(address + i))
+ 121   4                            : (adc_is_valid() ? 1 : 0) | (online ? 2 : 0)
+ 122   4                              | (control_port != 0xFF ? 4 : 0);
+ 123   4                  } else {
+ 124   4                      switch (address + i) {
+ 125   5                      case 0: value = MODBUS_FIRMWARE_VERSION; break;
+ 126   5                      case 1: value = slave_id; break;
+ 127   5                      case 2: value = failsafe_ms / 1000; break;
+ 128   5                      default: value = 1; break;
+ 129   5                      }
+ 130   4                  }
+ 131   3                  response[3 + i * 2] = (unsigned char)(value >> 8);
+ 132   3                  response[4 + i * 2] = (unsigned char)value;
+ 133   3              }
+ 134   2              send_frame(port, response, (unsigned char)(3 + count * 2));
+ 135   2              return;
+ 136   2          }
+ 137   1      
+ 138   1          if (fn == 5) {
+ 139   2              if (count != 0 && count != 0xFF00) {
+ 140   3                  if (!broadcast) exception(port, fn, 3);
+ 141   3                  return;
+ 142   3              }
+ 143   2              if (address >= 6 && address < 12) {
+ 144   3                  if (!broadcast) exception(port, fn, 2);
+ 145   3                  return;
+ 146   3              }
+ 147   2              if (address >= 17) {
+ 148   3                  if (!broadcast) exception(port, fn, 2);
+ 149   3                  return;
+ 150   3              }
+ 151   2              if (count && control_port != 0xFF && control_port != port) {
+ 152   3                  if (!broadcast) exception(port, fn, 6);
+ 153   3                  return;
+ 154   3              }
+ 155   2              if (count && control_port == 0xFF) {
+ 156   3                  control_port = port;
+ 157   3                  last_owner_request = timer_now();
+ 158   3              }
+ 159   2              if (address < 6) {
+ 160   3                  if (count) direct_outputs |= 1U << address;
+ 161   3                  else direct_outputs &= ~(1U << address);
+ 162   3                  board_outputs(direct_outputs);
+ 163   3              } else if (address >= 12 && address < 17) {
+ 164   3                  if (count) commands |= 1U << (address - 12);
+ 165   3                  else commands &= ~(1U << (address - 12));
+ 166   3              } else {
+ 167   3                  if (!broadcast) exception(port, fn, 2);
+ 168   3                  return;
+ 169   3              }
+ 170   2              if (!direct_outputs && !commands) control_port = 0xFF;
+ 171   2              if (!broadcast) {
+ 172   3                  for (i = 0; i < 6; ++i) response[i] = request[i];
+ 173   3                  send_frame(port, response, 6);
+ 174   3              }
+ 175   2              return;
+ 176   2          }
+ 177   1      
+ 178   1          if (fn == 6) {
+C51 COMPILER V9.54   MODBUS                                                                11/21/2026 11:58:08 PAGE 4   
+
+ 179   2              if (control_port != 0xFF && control_port != port) {
+ 180   3                  if (!broadcast) exception(port, fn, 6);
+ 181   3                  return;
+ 182   3              }
+ 183   2              if (address != 2 || count < 2 || count > 30) {
+ 184   3                  if (!broadcast) exception(port, fn, address != 2 ? 2 : 3);
+ 185   3                  return;
+ 186   3              }
+ 187   2              failsafe_ms = count * 1000U;
+ 188   2              if (!broadcast) {
+ 189   3                  for (i = 0; i < 6; ++i) response[i] = request[i];
+ 190   3                  send_frame(port, response, 6);
+ 191   3              }
+ 192   2              return;
+ 193   2          }
+ 194   1          if (!broadcast) exception(port, fn, 1);
+ 195   1      }
+ 196          
+ 197          void modbus_init(void)
+ 198          {
+ 199   1          direct_outputs = 0;
+ 200   1          commands = 0;
+ 201   1          slave_id = MODBUS_SLAVE_DEFAULT;
+ 202   1          failsafe_ms = MODBUS_FAILSAFE_DEFAULT_MS;
+ 203   1          last_valid_request = 0;
+ 204   1          last_owner_request = 0;
+ 205   1          online = 0;
+ 206   1          control_port = 0xFF;
+ 207   1          board_outputs(0);
+ 208   1      }
+ 209          
+ 210          void modbus_task(void)
+ 211          {
+ 212   1          unsigned int now = timer_now();
+ 213   1          if (control_port != 0xFF &&
+ 214   1              (unsigned int)(now - last_owner_request) >= failsafe_ms) {
+ 215   2              direct_outputs = 0;
+ 216   2              commands = 0;
+ 217   2              board_outputs(0);
+ 218   2              control_port = 0xFF;
+ 219   2          }
+ 220   1          if (online && (unsigned int)(now - last_valid_request) >= failsafe_ms)
+ 221   1              online = 0;
+ 222   1      }
+ 223          
+ 224          void modbus_poll(unsigned char port)
+ 225          {
+ 226   1          unsigned char request[SERIAL_RX_CAPACITY];
+ 227   1          unsigned char count = serial_take_frame(port, request, sizeof(request));
+ 228   1          if (count) handle_request(port, request, count);
+ 229   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =   1897    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =     47    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =     12      46
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+C51 COMPILER V9.54   MODBUS                                                                11/21/2026 11:58:08 PAGE 5   
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

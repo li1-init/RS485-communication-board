@@ -1,0 +1,1 @@
+"modbus.c" OPTIMIZE (8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Listings\modbus.lst) TABS (2) OBJECT(.\Objects\modbus.obj)

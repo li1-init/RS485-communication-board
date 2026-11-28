@@ -1,0 +1,10 @@
+".\Objects\uart_diagnostic_main.obj",
+".\Objects\timer.obj",
+".\Objects\serial.obj",
+".\Objects\adc.obj",
+".\Objects\modbus.obj",
+".\Objects\board.obj",
+".\Objects\STARTUP.obj" 
+TO ".\Objects\UART_Diagnostic" 
+PRINT(".\Listings\UART_Diagnostic.m51") RAMSIZE(256) 
+XDATA( 0X0000-0X03FF )

@@ -1,0 +1,88 @@
+C51 COMPILER V9.54   ADC                                                                   11/21/2026 11:58:08 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE ADC
+OBJECT MODULE PLACED IN .\Objects\adc.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE adc.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Listing
+                    -s\adc.lst) TABS(2) OBJECT(.\Objects\adc.obj)
+
+line level    source
+
+   1          #include "adc.h"                        // 引入 ADC 模块对外接口和样本数量定义
+   2          #include "board.h"                      // 引入底层 ADC 硬件读取接口
+   3          #include "timer.h"                      // 引入系统毫秒计时接口
+   4          
+   5          #define ADC_INTERVAL_MS 2000U           // 设置默认 ADC 采集周期为 2000 ms
+   6          
+   7          static xdata unsigned int samples[ADC_REGISTER_COUNT]; // 保存最近一轮完整有效的 ADC 样本
+   8          static xdata unsigned int pending_samples[ADC_REGISTER_COUNT]; // 暂存当前采集周期，成功后再�
+             -��盖旧样本
+   9          static unsigned int last_adc;           // 记录上次 ADC 采集启动时间
+  10          static unsigned char valid;             // 标记最近一次采集周期是否成功
+  11          
+  12          static void sample_all(void)            // 依次采集四路 ADC 并原子更新样本数组
+  13          {
+  14   1          unsigned char channel, i;           // 声明通道和样本循环计数器
+  15   1          unsigned int value;                 // 保存单次 ADC 转换值
+  16   1          valid = 0;                           // 采集开始时先清除有效标志
+  17   1          for (channel = 0; channel < ADC_CHANNEL_COUNT; ++channel) { // 逐路扫描所有 ADC 通道
+  18   2              if (board_adc(channel) > 1023) break; // 丢弃切换通道后的首个转换并检查错误
+  19   2              for (i = 0; i < ADC_SAMPLES_PER_CHANNEL; ++i) { // 为当前通道采集五个正式样本
+  20   3                  value = board_adc(channel); // 读取当前通道的一次 ADC 转换结果
+  21   3                  if (value > 1023) break;    // 超出 10 位范围表示转换无效
+  22   3                  pending_samples[channel * ADC_SAMPLES_PER_CHANNEL + i] = value; // 暂存当前样本
+  23   3              }                               // 结束当前通道的样本循环
+  24   2              if (i != ADC_SAMPLES_PER_CHANNEL) break; // 样本数不足时中止本轮完整采集
+  25   2          }                                   // 结束 ADC 通道扫描
+  26   1          if (channel != ADC_CHANNEL_COUNT) { // 判断是否有任何通道采集失败
+  27   2              for (i = 0; i < ADC_REGISTER_COUNT; ++i) samples[i] = ADC_OVERRANGE_CODE; // 将整组样本标记
+             -为无效
+  28   2              return;                         // 失败时不发布部分采集结果
+  29   2          }                                   // 结束采集失败处理
+  30   1          for (i = 0; i < ADC_REGISTER_COUNT; ++i) samples[i] = pending_samples[i]; // 一次性发布完整样�
+             -��组
+  31   1          valid = 1;                           // 标记本轮四路采集全部有效
+  32   1      }
+  33          
+  34          void adc_init(void)                     // 初始化采样数据并立即完成一次采集
+  35          {
+  36   1          sample_all();                       // 上电后立即填充首组 ADC 样本
+  37   1          last_adc = timer_now();             // 保存启动时刻以计算下一次采样时间
+  38   1      }
+  39          
+  40          void adc_task(void)                     // ADC 周期任务，由主循环重复调用
+  41          {
+  42   1          unsigned int now = timer_now();     // 获取当前系统毫秒计数
+  43   1          if ((unsigned int)(now - last_adc) >= ADC_INTERVAL_MS) { // 检查采样周期是否到期
+  44   2              last_adc = now;                 // 更新采样时间基准
+  45   2              sample_all();                   // 执行新一轮四通道采样
+  46   2          }                                   // 未到期时返回主循环继续处理其他任务
+  47   1      }
+  48          
+  49          unsigned int adc_sample(unsigned char index) // 返回指定序号的 ADC 原始样本
+  50          {
+  51   1          if (index >= ADC_REGISTER_COUNT) return ADC_OVERRANGE_CODE; // 越界请求返回无效样本标记
+C51 COMPILER V9.54   ADC                                                                   11/21/2026 11:58:08 PAGE 2   
+
+  52   1          return samples[index];              // 返回样本数组中对应的 10 位原始值
+  53   1      }
+  54          
+  55          unsigned char adc_is_valid(void)        // 查询最近一次完整采集结果是否有效
+  56          {
+  57   1          return valid;                       // 返回采集有效标志
+  58   1      }
+  59          
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    248    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =     80    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =      3       4
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

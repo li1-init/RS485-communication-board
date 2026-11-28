@@ -1,0 +1,13 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="style.qss">style-blue.qss</file>
+        <file alias="style-blue.qss">style-blue.qss</file>
+        <file alias="style-teal.qss">style-teal.qss</file>
+        <file alias="style-graphite.qss">style-graphite.qss</file>
+        <file alias="style-warm.qss">style-warm.qss</file>
+        <file alias="arrow-up.svg">arrow-up.svg</file>
+        <file alias="arrow-down.svg">arrow-down.svg</file>
+        <file alias="modbus.ico">modbus.ico</file>
+        <file alias="config.default.json">config.default.json</file>
+    </qresource>
+</RCC>

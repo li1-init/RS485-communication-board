@@ -1,0 +1,319 @@
+C51 COMPILER V9.54   MAIN                                                                  11/17/2026 11:36:37 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE MAIN
+OBJECT MODULE PLACED IN D:\Users\Administrator\Desktop\项目\rs485通讯板项目\MCU_Keil\Objects\main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.exe D:\Users\Administrator\Desktop\项目\rs485通讯板项目\MCU_Keil\main.c OBJECT(
+                    -D:\Users\Administrator\Desktop\项目\rs485通讯板项目\MCU_Keil\Objects\main.obj)
+
+line level    source
+
+   1          #include "board.h"
+   2          
+   3          static volatile unsigned int tick_ms;
+   4          static volatile unsigned int last_rx[2];
+   5          static volatile unsigned char rx_len[2];
+   6          static volatile unsigned char rx_overflow[2];
+   7          static volatile unsigned char rx[2][RX_CAPACITY];
+   8          static xdata unsigned int samples[20];
+   9          static unsigned int direct_outputs;
+  10          static unsigned char commands;
+  11          static unsigned char adc_valid;
+  12          static unsigned char slave_id = SLAVE_DEFAULT;
+  13          static unsigned int failsafe_ms = FAILSAFE_DEFAULT_MS;
+  14          static unsigned int last_contact;
+  15          static unsigned int last_adc;
+  16          static unsigned char online;
+  17          
+  18          static unsigned int crc16(const unsigned char *bytes, unsigned char count)
+  19          {
+  20   1          unsigned int crc = 0xFFFF;
+  21   1          unsigned char shift;
+  22   1          while (count--) {
+  23   2              crc ^= *bytes++;
+  24   2              for (shift = 0; shift < 8; ++shift)
+  25   2                  crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1;
+  26   2          }
+  27   1          return crc;
+  28   1      }
+  29          
+  30          static void uart_send(unsigned char port, unsigned char value)
+  31          {
+  32   1          if (port == 0) {
+  33   2              TI = 0;
+  34   2              SBUF = value;
+  35   2              while (!TI) { }
+  36   2              TI = 0;
+  37   2          } else {
+  38   2              S2CON &= ~0x02;
+  39   2              S2BUF = value;
+  40   2              while (!(S2CON & 0x02)) { }
+  41   2              S2CON &= ~0x02;
+  42   2          }
+  43   1      }
+  44          
+  45          static void send_frame(unsigned char port, unsigned char *frame,
+  46                                 unsigned char count)
+  47          {
+  48   1          unsigned char i;
+  49   1          unsigned int crc = crc16(frame, count);
+  50   1          if (port == 0) ES = 0;
+  51   1          else { IE2 &= ~0x01; RS485_DIR = 1; }
+  52   1          for (i = 0; i < count; ++i) uart_send(port, frame[i]);
+  53   1          uart_send(port, (unsigned char)crc);
+  54   1          uart_send(port, (unsigned char)(crc >> 8));
+C51 COMPILER V9.54   MAIN                                                                  11/17/2026 11:36:37 PAGE 2   
+
+  55   1          if (port == 0) { RI = 0; ES = 1; }
+  56   1          else { RS485_DIR = 0; S2CON &= ~0x01; IE2 |= 0x01; }
+  57   1      }
+  58          
+  59          static void exception(unsigned char port, unsigned char fn,
+  60                                unsigned char error)
+  61          {
+  62   1          unsigned char response[3];
+  63   1          response[0] = slave_id;
+  64   1          response[1] = fn | 0x80;
+  65   1          response[2] = error;
+  66   1          send_frame(port, response, 3);
+  67   1      }
+  68          
+  69          static void sample_all(void)
+  70          {
+  71   1          unsigned char channel, i;
+  72   1          unsigned int value;
+  73   1          adc_valid = 0;
+  74   1          for (channel = 0; channel < 4; ++channel) {
+  75   2              for (i = 0; i < 5; ++i) {
+  76   3                  value = board_adc(channel);
+  77   3                  if (value > 1023) return;
+  78   3                  samples[channel * 5 + i] = value;
+  79   3              }
+  80   2          }
+  81   1          adc_valid = 1;
+  82   1      }
+  83          
+  84          static unsigned int input_bits(void)
+  85          {
+  86   1          /* Inputs 0..4 are commands; 5..11 use physical AI1..AI7.
+  87   1             Physical AI8..AI12 are reserved in this protocol revision. */
+  88   1          return commands | ((board_inputs() & 0x7F) << 5);
+  89   1      }
+  90          
+  91          static void handle_request(unsigned char port, const unsigned char *request,
+  92                                     unsigned char length)
+  93          {
+  94   1          static xdata unsigned char response[RESPONSE_CAPACITY];
+  95   1          unsigned int crc, address, count, value, i, bytes, bits;
+  96   1          unsigned char fn, broadcast, active;
+  97   1          if (length != 8) return;
+  98   1          broadcast = request[0] == 0;
+  99   1          if (request[0] != slave_id && !broadcast) return;
+ 100   1          crc = request[6] | ((unsigned int)request[7] << 8);
+ 101   1          if (crc16(request, 6) != crc) return;
+ 102   1          fn = request[1];
+ 103   1          if (broadcast && fn != 5 && fn != 6) return;
+ 104   1          address = ((unsigned int)request[2] << 8) | request[3];
+ 105   1          count = ((unsigned int)request[4] << 8) | request[5];
+ 106   1          last_contact = tick_ms;
+ 107   1          online = 1;
+ 108   1          response[0] = slave_id;
+ 109   1          response[1] = fn;
+ 110   1      
+ 111   1          if (fn == 1 || fn == 2) {
+ 112   2              if (!count || count > 17) { exception(port, fn, 3); return; }
+ 113   2              if (address >= (fn == 1 ? 17 : 12) ||
+ 114   2                  count > (fn == 1 ? 17 : 12) - address) {
+ 115   3                  exception(port, fn, 2); return;
+ 116   3              }
+C51 COMPILER V9.54   MAIN                                                                  11/17/2026 11:36:37 PAGE 3   
+
+ 117   2              bits = input_bits();
+ 118   2              bytes = (count + 7) / 8;
+ 119   2              response[2] = (unsigned char)bytes;
+ 120   2              for (i = 0; i < bytes; ++i) response[3 + i] = 0;
+ 121   2              for (i = 0; i < count; ++i) {
+ 122   3                  value = address + i;
+ 123   3                  if (fn == 2) active = (bits & (1U << value)) != 0;
+ 124   3                  else if (value < 12)
+ 125   3                      active = (direct_outputs & (1U << value)) != 0;
+ 126   3                  else active = (commands & (1U << (value - 12))) != 0;
+ 127   3                  if (active)
+ 128   3                      response[3 + i / 8] |= (unsigned char)(1U << (i % 8));
+ 129   3              }
+ 130   2              send_frame(port, response, (unsigned char)(3 + bytes));
+ 131   2              return;
+ 132   2          }
+ 133   1          if (fn == 4 || fn == 3) {
+ 134   2              if (!count || count > (fn == 4 ? 21 : 4)) {
+ 135   3                  exception(port, fn, 3); return;
+ 136   3              }
+ 137   2              if (address >= (fn == 4 ? 21 : 4) ||
+ 138   2                  count > (fn == 4 ? 21 : 4) - address) {
+ 139   3                  exception(port, fn, 2); return;
+ 140   3              }
+ 141   2              response[2] = (unsigned char)(count * 2);
+ 142   2              for (i = 0; i < count; ++i) {
+ 143   3                  if (fn == 4) {
+ 144   4                      value = address + i < 20 ? samples[address + i]
+ 145   4                            : (adc_valid ? 1 : 0) | (online ? 2 : 0);
+ 146   4                  } else {
+ 147   4                      switch (address + i) {
+ 148   5                      case 0: value = FIRMWARE_VERSION; break;
+ 149   5                      case 1: value = slave_id; break;
+ 150   5                      case 2: value = failsafe_ms / 1000; break;
+ 151   5                      default: value = 1; break; /* pin-map revision */
+ 152   5                      }
+ 153   4                  }
+ 154   3                  response[3 + i * 2] = (unsigned char)(value >> 8);
+ 155   3                  response[4 + i * 2] = (unsigned char)value;
+ 156   3              }
+ 157   2              send_frame(port, response, (unsigned char)(3 + count * 2));
+ 158   2              return;
+ 159   2          }
+ 160   1          if (fn == 5) {
+ 161   2              if (count != 0 && count != 0xFF00) {
+ 162   3                  if (!broadcast) exception(port, fn, 3);
+ 163   3                  return;
+ 164   3              }
+ 165   2              if (address < 6) {
+ 166   3                  if (count) direct_outputs |= 1U << address;
+ 167   3                  else direct_outputs &= ~(1U << address);
+ 168   3                  board_outputs(direct_outputs);
+ 169   3              } else if (address >= 12 && address < 17) {
+ 170   3                  if (count) commands |= 1U << (address - 12);
+ 171   3                  else commands &= ~(1U << (address - 12));
+ 172   3              } else {
+ 173   3                  /* Internal logic outputs 6..11 are read-only and safe-off. */
+ 174   3                  if (!broadcast) exception(port, fn, 2);
+ 175   3                  return;
+ 176   3              }
+ 177   2              if (!broadcast) {
+ 178   3                  for (i = 0; i < 6; ++i) response[i] = request[i];
+C51 COMPILER V9.54   MAIN                                                                  11/17/2026 11:36:37 PAGE 4   
+
+ 179   3                  send_frame(port, response, 6);
+ 180   3              }
+ 181   2              return;
+ 182   2          }
+ 183   1          if (fn == 6) {
+ 184   2              if (address != 2 || count < 2 || count > 30) {
+ 185   3                  if (!broadcast) exception(port, fn, address != 2 ? 2 : 3);
+ 186   3                  return;
+ 187   3              }
+ 188   2              failsafe_ms = count * 1000U; /* volatile, reset returns to 5 s */
+ 189   2              if (!broadcast) {
+ 190   3                  for (i = 0; i < 6; ++i) response[i] = request[i];
+ 191   3                  send_frame(port, response, 6);
+ 192   3              }
+ 193   2              return;
+ 194   2          }
+ 195   1          if (!broadcast) exception(port, fn, 1);
+ 196   1      }
+ 197          
+ 198          static void poll_port(unsigned char port)
+ 199          {
+ 200   1          unsigned char request[RX_CAPACITY], count, i;
+ 201   1          if (!rx_len[port] || (unsigned int)(tick_ms - last_rx[port]) < RTU_GAP_MS)
+ 202   1              return;
+ 203   1          if (port == 0) ES = 0;
+ 204   1          else IE2 &= ~0x01;
+ 205   1          count = rx_overflow[port] ? 0 : rx_len[port];
+ 206   1          for (i = 0; i < count; ++i) request[i] = rx[port][i];
+ 207   1          rx_len[port] = 0;
+ 208   1          rx_overflow[port] = 0;
+ 209   1          if (port == 0) ES = 1;
+ 210   1          else IE2 |= 0x01;
+ 211   1          if (count) handle_request(port, request, count);
+ 212   1      }
+ 213          
+ 214          void timer0_isr(void) interrupt 1
+ 215          {
+ 216   1          TH0 = 0xFC;
+ 217   1          TL0 = 0x66;
+ 218   1          ++tick_ms;
+ 219   1      }
+ 220          
+ 221          void uart1_isr(void) interrupt 4
+ 222          {
+ 223   1          unsigned char value;
+ 224   1          if (RI) {
+ 225   2              RI = 0;
+ 226   2              value = SBUF;
+ 227   2              if ((unsigned int)(tick_ms - last_rx[0]) >= RTU_GAP_MS) {
+ 228   3                  rx_len[0] = 0; rx_overflow[0] = 0;
+ 229   3              }
+ 230   2              last_rx[0] = tick_ms;
+ 231   2              if (rx_len[0] < RX_CAPACITY) {
+ 232   3                  rx[0][rx_len[0]] = value;
+ 233   3                  ++rx_len[0];
+ 234   3              }
+ 235   2              else rx_overflow[0] = 1;
+ 236   2          }
+ 237   1      }
+ 238          
+ 239          void uart2_isr(void) interrupt 8
+ 240          {
+C51 COMPILER V9.54   MAIN                                                                  11/17/2026 11:36:37 PAGE 5   
+
+ 241   1          unsigned char value;
+ 242   1          if (S2CON & 0x01) {
+ 243   2              S2CON &= ~0x01;
+ 244   2              value = S2BUF;
+ 245   2              if ((unsigned int)(tick_ms - last_rx[1]) >= RTU_GAP_MS) {
+ 246   3                  rx_len[1] = 0; rx_overflow[1] = 0;
+ 247   3              }
+ 248   2              last_rx[1] = tick_ms;
+ 249   2              if (rx_len[1] < RX_CAPACITY) {
+ 250   3                  rx[1][rx_len[1]] = value;
+ 251   3                  ++rx_len[1];
+ 252   3              }
+ 253   2              else rx_overflow[1] = 1;
+ 254   2          }
+ 255   1      }
+ 256          
+ 257          void main(void)
+ 258          {
+ 259   1          board_init();
+ 260   1          AUXR &= ~0xC5; /* T0, T1 and BRT in 12T mode. */
+ 261   1          TMOD = 0x21;
+ 262   1          TH0 = 0xFC; TL0 = 0x66; /* 1 ms at 11.0592 MHz / 12 */
+ 263   1          TH1 = 0xFD; TL1 = 0xFD;
+ 264   1          BRT = 0xFD;
+ 265   1          SCON = 0x50;
+ 266   1          S2CON = 0x50;
+ 267   1          PCON &= ~0x80;
+ 268   1          AUXR |= 0x10; /* UART2 baud-rate timer running */
+ 269   1          ET0 = 1; ES = 1; IE2 |= 0x01; EA = 1;
+ 270   1          TR0 = 1; TR1 = 1;
+ 271   1          sample_all();
+ 272   1          last_adc = tick_ms;
+ 273   1          while (1) {
+ 274   2              poll_port(0);
+ 275   2              poll_port(1);
+ 276   2              if ((unsigned int)(tick_ms - last_adc) >= ADC_INTERVAL_MS) {
+ 277   3                  last_adc = tick_ms;
+ 278   3                  sample_all();
+ 279   3              }
+ 280   2              if (online && (unsigned int)(tick_ms - last_contact) >= failsafe_ms) {
+ 281   3                  direct_outputs = 0;
+ 282   3                  commands = 0;
+ 283   3                  board_outputs(0);
+ 284   3                  online = 0;
+ 285   3              }
+ 286   2          }
+ 287   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =   2141    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =     85    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =     38      51
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

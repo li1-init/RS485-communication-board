@@ -1,0 +1,160 @@
+C51 COMPILER V9.54   OPTO_TEST_MAIN                                                        11/28/2026 11:39:07 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE OPTO_TEST_MAIN
+OBJECT MODULE PLACED IN .\Objects\opto_test_main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE opto_test_main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRIN
+                    -T(.\Listings\opto_test_main.lst) TABS(2) OBJECT(.\Objects\opto_test_main.obj)
+
+line level    source
+
+   1          /**
+   2           * @file opto_test_main.c
+   3           * @brief 依次测试 12 路物理输出，三轮结束后保持全关。
+   4           */
+   5          #include "test_board.h"
+   6          #include "test_report.h"
+   7          
+   8          #define OUTPUT_COUNT 12U                                 /* 实板输出端子数。 */
+   9          #define TEST_CYCLES 3U                                    /* 跑完三轮后停止切换。 */
+  10          #define PHASE_TICKS (BOARD_TICKS_PER_SECOND * 2U)         /* 全关与单路导通阶段各持续 2 秒。
+             - */
+  11          #define HEARTBEAT_TICKS BOARD_TICKS_PER_SECOND            /* 测试结束后每秒提示一次。 */
+  12          
+  13          typedef enum
+  14          {
+  15              PHASE_ALL_OFF,                                       /* 等待继电器释放及下一路启动。 */
+  16              PHASE_SINGLE_ON,                                     /* 当前一路已导通。 */
+  17              PHASE_DONE                                           /* 三轮结束，保持全关。 */
+  18          } OutputPhase;
+  19          
+  20          typedef struct
+  21          {
+  22              OutputPhase phase;                                   /* 区分全关等待、单路导通和完成后�
+             -��心跳阶段。 */
+  23              uint8_t channel;                                     /* 实物端子编号 1～12，换轮时回到 1�
+             -�� */
+  24              uint8_t cycle;                                       /* 当前测试轮次 1～3，第 3 轮结束后�
+             -��止切换。 */
+  25              uint16_t phase_started;                              /* 当前阶段起点或上次心跳的 Timer0 �
+             -�拍。 */
+  26          } OutputTestState;
+  27          
+  28          static OutputTestState output_state;                     /* 仅在主循环中更新的测试进度。 */
+  29          
+  30          /**
+  31           * @brief 保持全关，并开始下一路的两秒等待。
+  32           */
+  33          static void begin_off_phase(void)
+  34          {
+  35   1          Board_SelectOutput(0U);                              /* 两组输出全部关闭。 */
+  36   1          /* 按顺序发送下一个端子提示。任一字段超时则结束提示，继续全关计时。 */
+  37   1          (void)(Report_Text("\r\n  All outputs OFF. Next: OUT") &&
+  38   1                 Report_Channel(output_state.channel) &&
+  39   1                 Report_Text(" in 2 seconds\r\n"));
+  40   1          output_state.phase = PHASE_ALL_OFF;                  /* 下次到时只开启指定一路。 */
+  41   1          output_state.phase_started = Board_Now();            /* 全关间隔以提示发送结束为起点。 
+             -*/
+  42   1      }
+  43          
+  44          /**
+  45           * @brief 关闭当前输出并准备下一通道或结束测试。
+  46           */
+  47          static void finish_channel(void)
+  48          {
+C51 COMPILER V9.54   OPTO_TEST_MAIN                                                        11/28/2026 11:39:07 PAGE 2   
+
+  49   1          Board_SelectOutput(0U);                              /* 先关断负载，再发送串口文字。 */
+  50   1          /* 报告刚关断的端子。任一字段超时则结束提示，继续推进测试。 */
+  51   1          (void)(Report_Text("  OUT") &&
+  52   1                 Report_Channel(output_state.channel) &&
+  53   1                 Report_Text(" turned OFF. All outputs OFF\r\n"));
+  54   1          if (output_state.channel == OUTPUT_COUNT)           /* 最后一个端子结束时切换轮次。 */
+  55   1          {
+  56   2              if (output_state.cycle == TEST_CYCLES)          /* 三轮完成后不再启动下一路。 */
+  57   2              {
+  58   3                  output_state.phase = PHASE_DONE;             /* 进入保持全关的空闲阶段。 */
+  59   3                  (void)Report_Text("  ALL TESTS COMPLETED\r\n"); /* 完成提示超时也进入全关心跳阶�
+             -��。 */
+  60   3                  output_state.phase_started = Board_Now();    /* 从完成提示后开始心跳计时。 */
+  61   3                  return;                                      /* 结束当前通道处理。 */
+  62   3              }
+  63   2              ++output_state.cycle;                            /* 下一轮从 OUT1 重新开始。 */
+  64   2              output_state.channel = 1U;                       /* 复位端子编号。 */
+  65   2          }
+  66   1          else                                                /* 当前不是末路，继续同一轮。 */
+  67   1          {
+  68   2              ++output_state.channel;                          /* 本轮还有端子，顺延一路。 */
+  69   2          }
+  70   1          begin_off_phase();                                  /* 进入下一路前的全关间隔。 */
+  71   1      }
+  72          
+  73          /**
+  74           * @brief 按非阻塞时基运行单路顺序测试。
+  75           */
+  76          #pragma OPTIMIZE (5)
+  77          void main(void)
+  78          {
+  79   1          uint16_t now;                                        /* 当前 Timer0 时间戳，用于阶段判断�
+             -� */
+  80   1      
+  81   1          if (!Board_Init())                                   /* 初始化异常时保持安全输出状态。 
+             -*/
+  82   1          {
+  83   2              while (true)                                     /* 等待复位，不启动输出测试。 */
+  84   2              {
+  85   3              }
+  86   2          }
+  87   1          output_state.channel = 1U;                           /* 第一轮从实板 OUT1 开始。 */
+  88   1          output_state.cycle = 1U;                             /* 轮次从一开始计数。 */
+  89   1          (void)Report_Text("RS485 Optocoupler Output Test - 9600 8N1\r\n"); /* 尝试报告固件标识，超�
+             -�仍开始测试。 */
+  90   1          begin_off_phase();                                   /* 开启首路前先保持全关。 */
+  91   1          while (true)                                         /* 按阶段定时推进，不用软件延时。 
+             -*/
+  92   1          {
+  93   2              now = Board_Now();                               /* 读取原子时间戳。 */
+  94   2              if (output_state.phase == PHASE_DONE)           /* 完成后只周期性发送心跳。 */
+  95   2              {
+  96   3                  if ((uint16_t)(now - output_state.phase_started) >= HEARTBEAT_TICKS) /* 满一秒提示一次�
+             -�� */
+  97   3                  {
+  98   4                      (void)Board_SendChar('.');                /* 心跳超时也等待下一周期，避免连
+             -续重发。 */
+  99   4                      output_state.phase_started = now;        /* 更新下一次心跳的计时起点。 */
+ 100   4                  }
+ 101   3              }
+ 102   2              else if ((uint16_t)(now - output_state.phase_started) >= PHASE_TICKS) /* 当前阶段已满两秒�
+             -�� */
+C51 COMPILER V9.54   OPTO_TEST_MAIN                                                        11/28/2026 11:39:07 PAGE 3   
+
+ 103   2              {
+ 104   3                  if (output_state.phase == PHASE_ALL_OFF)    /* 全关等待已结束，只打开指定端子�
+             -� */
+ 105   3                  {
+ 106   4                      Board_SelectOutput(output_state.channel); /* 按实板映射开启当前一路。 */
+ 107   4                      output_state.phase = PHASE_SINGLE_ON;      /* 下一阶段结束时关断输出。 */
+ 108   4                      output_state.phase_started = Board_Now(); /* 从实际导通后开始计时。 */
+ 109   4                  }
+ 110   3                  else                                         /* 单路保持时间已到，先关断再推进�
+             -�� */
+ 111   3                  {
+ 112   4                      finish_channel();                        /* 关断本路并推进顺序。 */
+ 113   4                  }
+ 114   3              }
+ 115   2          }
+ 116   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    216    ----
+   CONSTANT SIZE    =    151    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =      5       2
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

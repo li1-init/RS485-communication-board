@@ -1,0 +1,120 @@
+C51 COMPILER V9.54   MAIN                                                                  11/25/2026 11:42:05 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE MAIN
+OBJECT MODULE PLACED IN .\Objects\main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Listin
+                    -gs\main.lst) TABS(2) OBJECT(.\Objects\main.obj)
+
+line level    source
+
+   1          /*
+   2           * STC12C5A60S2 烧录/运行验证程序
+   3           *
+   4           * 晶振：11.0592 MHz
+   5           * UART1：9600, 8N1，P3.0=RXD，P3.1=TXD
+   6           * OUT1：P0.0，低电平有效
+   7           *
+   8           * 运行后：
+   9           *   - OUT1 每 500 ms 开、关一次
+  10           *   - UART1 每次状态改变发送一行 TEST OUT1=ON/OFF
+  11           *
+  12           * 该文件是独立测试入口，不会修改正式工程的 main.c。
+  13           */
+  14          #include "../STC12C5A60S2.H"
+  15          
+  16          sbit OUT1 = P0^0;
+  17          
+  18          static void uart1_init(void)
+  19          {
+  20   1          TMOD = (TMOD & 0x0F) | 0x20; /* Timer1，8 位自动重载 */
+  21   1          TH1 = 0xFD;                   /* 11.0592 MHz，9600 bit/s */
+  22   1          TL1 = 0xFD;
+  23   1          PCON &= ~0x80;                /* SMOD=0 */
+  24   1          SCON = 0x50;                  /* UART1，8 位，可接收 */
+  25   1          TR1 = 1;
+  26   1          TI = 0;
+  27   1      }
+  28          
+  29          static void uart1_putc(unsigned char value)
+  30          {
+  31   1          SBUF = value;
+  32   1          while (!TI) {
+  33   2          }
+  34   1          TI = 0;
+  35   1      }
+  36          
+  37          static void uart1_text(char *text)
+  38          {
+  39   1          while (*text) {
+  40   2              uart1_putc((unsigned char)*text);
+  41   2              ++text;
+  42   2          }
+  43   1      }
+  44          
+  45          static void delay_1ms(void)
+  46          {
+  47   1          /*
+  48   1           * Timer0 12T 模式下，11.0592 MHz 晶振对应 921.6 kHz。
+  49   1           * 1 ms 重载值约为 65536-922 = 0xFC66。
+  50   1           */
+  51   1          TMOD = (TMOD & 0xF0) | 0x01;  /* Timer0，16 位 */
+  52   1          TH0 = 0xFC;
+  53   1          TL0 = 0x66;
+  54   1          TF0 = 0;
+C51 COMPILER V9.54   MAIN                                                                  11/25/2026 11:42:05 PAGE 2   
+
+  55   1          TR0 = 1;
+  56   1          while (!TF0) {
+  57   2          }
+  58   1          TR0 = 0;
+  59   1          TF0 = 0;
+  60   1      }
+  61          
+  62          static void delay_500ms(void)
+  63          {
+  64   1          unsigned int i;
+  65   1          for (i = 0; i < 500; ++i) {
+  66   2              delay_1ms();
+  67   2          }
+  68   1      }
+  69          
+  70          void main(void)
+  71          {
+  72   1          unsigned char on = 0;
+  73   1      
+  74   1          EA = 0;             /* 测试程序不使用中断 */
+  75   1          P0 = 0xFF;          /* 所有输出先关闭，OUT1 为低有效 */
+  76   1          P1 = 0xFF;
+  77   1          P2 = 0xFF;
+  78   1          P3 = 0xFF;
+  79   1          P4 = 0xFF;
+  80   1          uart1_init();
+  81   1          uart1_text("\r\nSTC12C5A60S2 BURN TEST\r\n");
+  82   1      
+  83   1          while (1) {
+  84   2              if (on) {
+  85   3                  P0 |= 0x01;       /* OUT1 关闭 */
+  86   3                  uart1_text("TEST OUT1=OFF\r\n");
+  87   3              } else {
+  88   3                  P0 &= (unsigned char)~0x01; /* OUT1 接通 */
+  89   3                  uart1_text("TEST OUT1=ON\r\n");
+  90   3              }
+  91   2              on = !on;
+  92   2              delay_500ms();
+  93   2          }
+  94   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    169    ----
+   CONSTANT SIZE    =     58    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

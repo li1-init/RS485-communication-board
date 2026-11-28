@@ -1,0 +1,7 @@
+".\Objects\main.obj",
+".\Objects\timer.obj",
+".\Objects\serial.obj",
+".\Objects\STARTUP.obj" 
+TO ".\Objects\CommTest" 
+PRINT(".\Listings\CommTest.m51") RAMSIZE(256) 
+XDATA( 0X0000-0X03FF )

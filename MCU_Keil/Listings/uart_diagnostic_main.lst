@@ -1,0 +1,245 @@
+C51 COMPILER V9.54   UART_DIAGNOSTIC_MAIN                                                  11/22/2026 09:59:54 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE UART_DIAGNOSTIC_MAIN
+OBJECT MODULE PLACED IN .\Objects\uart_diagnostic_main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE uart_diagnostic_main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEN
+                    -D PRINT(.\Listings\uart_diagnostic_main.lst) TABS(2) OBJECT(.\Objects\uart_diagnostic_main.obj)
+
+line level    source
+
+   1          #include "STC12C5A60S2.H"
+   2          #include "board.h"
+   3          
+   4          /*
+   5           * UART1 硬件诊断程序
+   6           *
+   7           * 接线：电脑 USB-TTL TXD -> MCU P3.0/RXD
+   8           *       电脑 USB-TTL RXD <- MCU P3.1/TXD
+   9           *       GND 共地
+  10           * 参数：9600, 8 数据位, 无校验, 1 停止位
+  11           *
+  12           * 这个程序故意不启用 ADC、Modbus、UART2 或串口中断，避免其他模块
+  13           * 干扰 UART1 的判断。它用于区分 MCU 串口、板上走线和 CH340K 的问题。
+  14           */
+  15          
+  16          static void diag_send_byte(unsigned char value)
+  17          {
+  18   1          unsigned int timeout = 60000U;
+  19   1          TI = 0;
+  20   1          SBUF = value;
+  21   1          while (!TI && --timeout) { }
+  22   1          TI = 0;
+  23   1      }
+  24          
+  25          static void diag_send_text(char code *text)
+  26          {
+  27   1          while (*text) diag_send_byte(*text++);
+  28   1      }
+  29          
+  30          static void diag_send_hex(unsigned char value)
+  31          {
+  32   1          unsigned char digit;
+  33   1          digit = (value >> 4) & 0x0F;
+  34   1          diag_send_byte(digit < 10 ? ('0' + digit) : ('A' + digit - 10));
+  35   1          digit = value & 0x0F;
+  36   1          diag_send_byte(digit < 10 ? ('0' + digit) : ('A' + digit - 10));
+  37   1      }
+  38          
+  39          static void diag_report(void)
+  40          {
+  41   1          diag_send_text("\r\n[REPORT] P3=0x");
+  42   1          diag_send_hex(P3);
+  43   1          diag_send_text(" SCON=0x");
+  44   1          diag_send_hex(SCON);
+  45   1          diag_send_text(" PCON=0x");
+  46   1          diag_send_hex(PCON);
+  47   1          diag_send_text(" TH1=0x");
+  48   1          diag_send_hex(TH1);
+  49   1          diag_send_text(" TL1=0x");
+  50   1          diag_send_hex(TL1);
+  51   1          diag_send_text("\r\n");
+  52   1      }
+  53          
+  54          static void diag_send_test_pattern(void)
+C51 COMPILER V9.54   UART_DIAGNOSTIC_MAIN                                                  11/22/2026 09:59:54 PAGE 2   
+
+  55          {
+  56   1          unsigned char i;
+  57   1          diag_send_text("\r\n[TX_TEST] 55 AA 00 FF 31 32 33 0D 0A\r\n");
+  58   1          diag_send_byte(0x55);
+  59   1          diag_send_byte(0xAA);
+  60   1          diag_send_byte(0x00);
+  61   1          diag_send_byte(0xFF);
+  62   1          for (i = 0; i < 3; ++i) diag_send_byte('1' + i);
+  63   1          diag_send_byte(0x0D);
+  64   1          diag_send_byte(0x0A);
+  65   1      }
+  66          
+  67          static void diag_send_hex16(unsigned int value)
+  68          {
+  69   1          diag_send_hex((unsigned char)(value >> 8));
+  70   1          diag_send_hex((unsigned char)value);
+  71   1      }
+  72          
+  73          static void diag_report_io(void)
+  74          {
+  75   1          unsigned int inputs = board_inputs();
+  76   1          diag_send_text("\r\n[IO] P0=0x");
+  77   1          diag_send_hex(P0);
+  78   1          diag_send_text(" P1=0x");
+  79   1          diag_send_hex(P1);
+  80   1          diag_send_text(" P2=0x");
+  81   1          diag_send_hex(P2);
+  82   1          diag_send_text(" P3=0x");
+  83   1          diag_send_hex(P3);
+  84   1          diag_send_text(" P4=0x");
+  85   1          diag_send_hex(P4);
+  86   1          diag_send_text(" INPUTS=0x");
+  87   1          diag_send_hex16(inputs);
+  88   1          diag_send_text("\r\n");
+  89   1      }
+  90          
+  91          static void diag_report_adc(void)
+  92          {
+  93   1          unsigned char channel;
+  94   1          unsigned int value;
+  95   1          diag_send_text("\r\n[ADC]");
+  96   1          for (channel = 0; channel < 4; ++channel) {
+  97   2              value = board_adc(channel);
+  98   2              diag_send_text(" CH");
+  99   2              diag_send_byte('1' + channel);
+ 100   2              diag_send_text("=0x");
+ 101   2              diag_send_hex16(value);
+ 102   2          }
+ 103   1          diag_send_text("\r\n");
+ 104   1      }
+ 105          
+ 106          static void diag_uart2_init(void)
+ 107          {
+ 108   1          BRT = 0xFD;
+ 109   1          S2CON = 0x50;
+ 110   1          AUXR |= 0x10;
+ 111   1          RS485_DIR = 0;
+ 112   1      }
+ 113          
+ 114          static void diag_uart2_send_byte(unsigned char value)
+ 115          {
+ 116   1          unsigned int timeout = 60000U;
+C51 COMPILER V9.54   UART_DIAGNOSTIC_MAIN                                                  11/22/2026 09:59:54 PAGE 3   
+
+ 117   1          S2CON &= ~0x02;
+ 118   1          S2BUF = value;
+ 119   1          while (!(S2CON & 0x02) && --timeout) { }
+ 120   1          S2CON &= ~0x02;
+ 121   1      }
+ 122          
+ 123          static void diag_rs485_test(void)
+ 124          {
+ 125   1          RS485_DIR = 1;
+ 126   1          diag_uart2_send_byte(0x55);
+ 127   1          diag_uart2_send_byte(0xAA);
+ 128   1          diag_uart2_send_byte(0x01);
+ 129   1          diag_uart2_send_byte(0x02);
+ 130   1          diag_uart2_send_byte(0x03);
+ 131   1          diag_uart2_send_byte(0x04);
+ 132   1          RS485_DIR = 0;
+ 133   1          diag_send_text("\r\n[RS485_TX] 55 AA 01 02 03 04 sent, DE returned to RX\r\n");
+ 134   1      }
+ 135          
+ 136          static void diag_pulse_output(unsigned char index)
+ 137          {
+ 138   1          unsigned int mask;
+ 139   1          unsigned int delay;
+ 140   1          if (index >= 12) return;
+ 141   1          mask = (unsigned int)1 << index;
+ 142   1          board_outputs(mask);
+ 143   1          diag_send_text("\r\n[OUT] OUT");
+ 144   1          if (index < 9) diag_send_byte('1' + index);
+ 145   1          else diag_send_byte('1');
+ 146   1          if (index >= 9) diag_send_byte('0' + (index - 9));
+ 147   1          diag_send_text(" active-low for about 300 ms\r\n");
+ 148   1          for (delay = 0; delay < 30000U; ++delay) { }
+ 149   1          board_outputs(0);
+ 150   1          diag_send_text("[OUT] all outputs OFF\r\n");
+ 151   1      }
+ 152          
+ 153          void main(void)
+ 154          {
+ 155   1          unsigned char value;
+ 156   1      
+ 157   1          board_init();
+ 158   1          diag_uart2_init();
+ 159   1          P3 |= 0x03;             /* 释放 P3.0/P3.1，作为 UART1 引脚 */
+ 160   1          PCON &= ~0x80;          /* SMOD=0 */
+ 161   1          TMOD = (TMOD & 0x0F) | 0x20; /* Timer1 8 位自动重载 */
+ 162   1          TH1 = 0xFD;             /* 11.0592 MHz, 9600 bit/s, 8N1 */
+ 163   1          TL1 = 0xFD;
+ 164   1          SCON = 0x50;            /* UART1 模式 1，允许接收 */
+ 165   1          TR1 = 1;
+ 166   1          EA = 0;
+ 167   1          RI = 0;
+ 168   1          TI = 0;
+ 169   1      
+ 170   1          /*
+ 171   1           * 这段启动标志也是 RST 测试标志。按下并释放复位键后，程序会从
+ 172   1           * 这里重新开始，电脑终端应再次收到完整的 BOOT/RESET 标志。
+ 173   1           * RST 是专用输入脚，软件不能把它当作普通 GPIO 直接读电平。
+ 174   1           */
+ 175   1          diag_send_text("\r\n=== MCU UART1 HARDWARE DIAGNOSTIC ===\r\n");
+ 176   1          diag_send_text("[BOOT/RESET] startup code entered\r\n");
+ 177   1          diag_send_text("9600 8N1, P3.0=RXD, P3.1=TXD\r\n");
+ 178   1          diag_send_text("Press and release RST: this BOOT/RESET line must appear again.\r\n");
+C51 COMPILER V9.54   UART_DIAGNOSTIC_MAIN                                                  11/22/2026 09:59:54 PAGE 4   
+
+ 179   1          diag_send_text("Send ? help, R regs, T UART1 TX, I inputs, A ADC, X RS485, 1-9/U/V/W pulse OUT.\r\n");
+ 180   1          diag_report();
+ 181   1      
+ 182   1          while (1) {
+ 183   2              if (RI) {
+ 184   3                  RI = 0;
+ 185   3                  value = SBUF;
+ 186   3                  diag_send_text("\r\n[RX] 0x");
+ 187   3                  diag_send_hex(value);
+ 188   3                  diag_send_text(" '");
+ 189   3                  if (value >= 0x20 && value <= 0x7E) diag_send_byte(value);
+ 190   3                  else diag_send_byte('.');
+ 191   3                  diag_send_text("'\r\n");
+ 192   3      
+ 193   3                  if (value == '?') {
+ 194   4                      diag_send_text("[HELP] R regs, T UART1 TX, I inputs, A ADC, X RS485, 1-9/U/V/W OUT pulse\r
+             -\n");
+ 195   4                  } else if (value == 'R' || value == 'r') {
+ 196   4                      diag_report();
+ 197   4                  } else if (value == 'T' || value == 't') {
+ 198   4                      diag_send_test_pattern();
+ 199   4                  } else if (value == 'I' || value == 'i') {
+ 200   4                      diag_report_io();
+ 201   4                  } else if (value == 'A' || value == 'a') {
+ 202   4                      diag_report_adc();
+ 203   4                  } else if (value == 'X' || value == 'x') {
+ 204   4                      diag_rs485_test();
+ 205   4                  } else if (value >= '1' && value <= '9') {
+ 206   4                      diag_pulse_output((unsigned char)(value - '1'));
+ 207   4                  } else if (value == 'U' || value == 'V' || value == 'W') {
+ 208   4                      diag_pulse_output((unsigned char)(value - 'U' + 9));
+ 209   4                  } else if (value == 'E' || value == 'e') {
+ 210   4                      diag_send_text("[ECHO] next received bytes are shown above\r\n");
+ 211   4                  }
+ 212   3              }
+ 213   2          }
+ 214   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    863    ----
+   CONSTANT SIZE    =    680    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----       7
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

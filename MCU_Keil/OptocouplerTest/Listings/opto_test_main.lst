@@ -1,0 +1,358 @@
+C51 COMPILER V9.54   OPTO_TEST_MAIN                                                        11/27/2026 10:45:05 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE OPTO_TEST_MAIN
+OBJECT MODULE PLACED IN .\Objects\opto_test_main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE opto_test_main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRIN
+                    -T(.\Listings\opto_test_main.lst) TABS(2) OBJECT(.\Objects\opto_test_main.obj)
+
+line level    source
+
+   1          /*
+   2           * RS485通讯板 - 光耦输出模块测试程序
+   3           *
+   4           * 功能：
+   5           *   1. 循环测试 OUT1~OUT12 输出
+   6           *   2. 每路输出保持 2 秒，方便测量电压
+   7           *   3. 通过 UART1 发送详细测试状态
+   8           *   4. 支持继电器负载测试
+   9           *
+  10           * 硬件连接：
+  11           *   - USB Type-B (CH340K) 或 USB-TTL 连接 P3.0/P3.1
+  12           *   - 串口参数: 9600, 8N1
+  13           *   - OUT1~OUT12 连接继电器或负载
+  14           *   - 用万用表测量光耦输出端电压
+  15           *
+  16           * 测试方法：
+  17           *   1. 烧录此 HEX 文件到 STC12C5A60S2
+  18           *   2. 打开串口终端 (9600, 8N1)
+  19           *   3. 观察串口输出的测试信息
+  20           *   4. 用万用表测量每路输出电压
+  21           *   5. 确认继电器动作声音
+  22           *
+  23           * 晶振: 11.0592 MHz
+  24           * MCU: STC12C5A60S2
+  25           * 编译: Keil C51
+  26           */
+  27          
+  28          #include "STC12C5A60S2.H"
+  29          
+  30          /* OUT 编号对应实板端子。U184 和 U188 的通道顺序在此补偿。 */
+  31          sbit OUT1  = P0^3;
+  32          sbit OUT2  = P0^2;
+  33          sbit OUT3  = P0^1;
+  34          sbit OUT4  = P0^0;
+  35          sbit OUT5  = P0^4;
+  36          sbit OUT6  = P0^5;
+  37          sbit OUT7  = P0^6;
+  38          sbit OUT8  = P0^7;
+  39          sbit OUT9  = P2^5;
+  40          sbit OUT10 = P2^4;
+  41          sbit OUT11 = P2^3;
+  42          sbit OUT12 = P2^2;
+  43          
+  44          /* 定义12路输入引脚 (用于测试反馈) */
+  45          sbit IN1  = P4^1;
+  46          sbit IN2  = P4^4;
+  47          sbit IN3  = P2^7;
+  48          sbit IN4  = P2^6;
+  49          sbit IN5  = P2^1;
+  50          sbit IN6  = P2^0;
+  51          sbit IN7  = P4^0;
+  52          sbit IN8  = P3^7;
+  53          sbit IN9  = P3^2;
+  54          sbit IN10 = P3^3;
+C51 COMPILER V9.54   OPTO_TEST_MAIN                                                        11/27/2026 10:45:05 PAGE 2   
+
+  55          sbit IN11 = P3^4;
+  56          sbit IN12 = P3^5;
+  57          
+  58          /* 测试参数配置 */
+  59          #define TEST_DURATION_MS  2000U    /* 每路输出保持时间 2秒 */
+  60          #define TEST_CYCLE_COUNT  3        /* 完整循环次数 */
+  61          #define CHANNEL_OFF_MS    2000U    /* 首路及每次切换前保持全关 2 秒 */
+  62          
+  63          /* UART1 初始化 (9600, 8N1) */
+  64          static void uart1_init(void)
+  65          {
+  66   1          TMOD = (TMOD & 0x0F) | 0x20;   /* Timer1 8位自动重载 */
+  67   1          TH1 = 0xFD;                     /* 11.0592MHz, 9600 bps */
+  68   1          TL1 = 0xFD;
+  69   1          PCON &= ~0x80;                  /* SMOD=0 */
+  70   1          SCON = 0x50;                    /* 模式1, 8位UART, 允许接收 */
+  71   1          TR1 = 1;                        /* 启动 Timer1 */
+  72   1          TI = 0;
+  73   1          RI = 0;
+  74   1      }
+  75          
+  76          /* 发送单个字符 */
+  77          static void uart_putc(unsigned char ch)
+  78          {
+  79   1          SBUF = ch;
+  80   1          while (!TI) { }
+  81   1          TI = 0;
+  82   1      }
+  83          
+  84          /* 发送字符串 */
+  85          static void uart_puts(char code *str)
+  86          {
+  87   1          while (*str) {
+  88   2              uart_putc(*str);
+  89   2              str++;
+  90   2          }
+  91   1      }
+  92          
+  93          /* 发送十六进制字节 */
+  94          static void uart_hex8(unsigned char value)
+  95          {
+  96   1          unsigned char nibble;
+  97   1          nibble = (value >> 4) & 0x0F;
+  98   1          uart_putc(nibble < 10 ? '0' + nibble : 'A' + nibble - 10);
+  99   1          nibble = value & 0x0F;
+ 100   1          uart_putc(nibble < 10 ? '0' + nibble : 'A' + nibble - 10);
+ 101   1      }
+ 102          
+ 103          /* 发送十六进制字 */
+ 104          static void uart_hex16(unsigned int value)
+ 105          {
+ 106   1          uart_hex8((unsigned char)(value >> 8));
+ 107   1          uart_hex8((unsigned char)value);
+ 108   1      }
+ 109          
+ 110          /* 发送十进制数字 */
+ 111          static void uart_dec(unsigned int value)
+ 112          {
+ 113   1          unsigned char buf[6];
+ 114   1          unsigned char i = 0;
+ 115   1      
+ 116   1          if (value == 0) {
+C51 COMPILER V9.54   OPTO_TEST_MAIN                                                        11/27/2026 10:45:05 PAGE 3   
+
+ 117   2              uart_putc('0');
+ 118   2              return;
+ 119   2          }
+ 120   1      
+ 121   1          while (value > 0) {
+ 122   2              buf[i++] = '0' + (value % 10);
+ 123   2              value /= 10;
+ 124   2          }
+ 125   1      
+ 126   1          while (i > 0) {
+ 127   2              uart_putc(buf[--i]);
+ 128   2          }
+ 129   1      }
+ 130          
+ 131          /* 1ms 延时 (基于 Timer0) */
+ 132          static void delay_1ms(void)
+ 133          {
+ 134   1          /* 11.0592MHz, 12T模式, 1ms = 921.6 ticks */
+ 135   1          TMOD = (TMOD & 0xF0) | 0x01;   /* Timer0, 16位模式 */
+ 136   1          TH0 = 0xFC;
+ 137   1          TL0 = 0x66;
+ 138   1          TF0 = 0;
+ 139   1          TR0 = 1;
+ 140   1          while (!TF0) { }
+ 141   1          TR0 = 0;
+ 142   1          TF0 = 0;
+ 143   1      }
+ 144          
+ 145          /* 延时 N 毫秒 */
+ 146          static void delay_ms(unsigned int ms)
+ 147          {
+ 148   1          while (ms--) {
+ 149   2              delay_1ms();
+ 150   2          }
+ 151   1      }
+ 152          
+ 153          /* 初始化所有IO (所有输出关闭) */
+ 154          static void io_init(void)
+ 155          {
+ 156   1          P0 = 0xFF;   /* OUT1~8 关闭 (低电平有效) */
+ 157   1          P2 = 0xFF;   /* OUT9~12 关闭 */
+ 158   1          /* 先写高电平，再把输出脚设为推挽，其余 P2 引脚保留输入用途。 */
+ 159   1          P0M1 = 0x00;
+ 160   1          P0M0 = 0xFF;
+ 161   1          P2M1 &= 0xC3;
+ 162   1          P2M0 |= 0x3C;
+ 163   1          P1 = 0xFF;
+ 164   1          P3 = 0xFF;
+ 165   1          P4 = 0xFF;
+ 166   1      }
+ 167          
+ 168          /* 关闭所有输出 */
+ 169          static void all_outputs_off(void)
+ 170          {
+ 171   1          P0 = 0xFF;                      /* OUT1~8 全部关闭 */
+ 172   1          OUT9 = 1;
+ 173   1          OUT10 = 1;
+ 174   1          OUT11 = 1;
+ 175   1          OUT12 = 1;
+ 176   1      }
+ 177          
+ 178          /* 仅允许指定的一路导通。 */
+C51 COMPILER V9.54   OPTO_TEST_MAIN                                                        11/27/2026 10:45:05 PAGE 4   
+
+ 179          static void select_output(unsigned char index)
+ 180          {
+ 181   1          all_outputs_off();
+ 182   1      
+ 183   1          switch (index) {
+ 184   2              case 1:  OUT1  = 0; break;
+ 185   2              case 2:  OUT2  = 0; break;
+ 186   2              case 3:  OUT3  = 0; break;
+ 187   2              case 4:  OUT4  = 0; break;
+ 188   2              case 5:  OUT5  = 0; break;
+ 189   2              case 6:  OUT6  = 0; break;
+ 190   2              case 7:  OUT7  = 0; break;
+ 191   2              case 8:  OUT8  = 0; break;
+ 192   2              case 9:  OUT9  = 0; break;
+ 193   2              case 10: OUT10 = 0; break;
+ 194   2              case 11: OUT11 = 0; break;
+ 195   2              case 12: OUT12 = 0; break;
+ 196   2          }
+ 197   1      }
+ 198          
+ 199          /* 读取所有输入状态 */
+ 200          static unsigned int read_inputs(void)
+ 201          {
+ 202   1          unsigned int bits = 0;
+ 203   1          if (!IN1)  bits |= 0x0001;
+ 204   1          if (!IN2)  bits |= 0x0002;
+ 205   1          if (!IN3)  bits |= 0x0004;
+ 206   1          if (!IN4)  bits |= 0x0008;
+ 207   1          if (!IN5)  bits |= 0x0010;
+ 208   1          if (!IN6)  bits |= 0x0020;
+ 209   1          if (!IN7)  bits |= 0x0040;
+ 210   1          if (!IN8)  bits |= 0x0080;
+ 211   1          if (!IN9)  bits |= 0x0100;
+ 212   1          if (!IN10) bits |= 0x0200;
+ 213   1          if (!IN11) bits |= 0x0400;
+ 214   1          if (!IN12) bits |= 0x0800;
+ 215   1          return bits;
+ 216   1      }
+ 217          
+ 218          /* 读取端口状态 */
+ 219          static void report_port_status(void)
+ 220          {
+ 221   1          uart_puts("  [PORT] P0=0x");
+ 222   1          uart_hex8(P0);
+ 223   1          uart_puts(" P2=0x");
+ 224   1          uart_hex8(P2);
+ 225   1          uart_puts(" INPUTS=0x");
+ 226   1          uart_hex16(read_inputs());
+ 227   1          uart_puts("\r\n");
+ 228   1      }
+ 229          
+ 230          /* 测试单个输出通道 */
+ 231          static void test_output_channel(unsigned char channel)
+ 232          {
+ 233   1          all_outputs_off();
+ 234   1          uart_puts("\r\n  All outputs OFF. Next: OUT");
+ 235   1          uart_dec(channel);
+ 236   1          uart_puts(" in 2 seconds\r\n");
+ 237   1          delay_ms(CHANNEL_OFF_MS);
+ 238   1      
+ 239   1          select_output(channel);
+ 240   1          delay_ms(TEST_DURATION_MS);
+C51 COMPILER V9.54   OPTO_TEST_MAIN                                                        11/27/2026 10:45:05 PAGE 5   
+
+ 241   1          all_outputs_off();
+ 242   1          uart_puts("  OUT");
+ 243   1          uart_dec(channel);
+ 244   1          uart_puts(" turned OFF. All outputs OFF\r\n");
+ 245   1          report_port_status();
+ 246   1      }
+ 247          
+ 248          /* 主程序 */
+ 249          void main(void)
+ 250          {
+ 251   1          unsigned char cycle;
+ 252   1          unsigned char channel;
+ 253   1      
+ 254   1          EA = 0;              /* 禁用中断 */
+ 255   1          io_init();           /* 初始化IO */
+ 256   1          AUXR &= 0x3E;        /* Timer0/1 使用 12T，UART1 使用 Timer1 */
+ 257   1          uart1_init();        /* 初始化串口 */
+ 258   1          all_outputs_off();
+ 259   1      
+ 260   1          /* 打印启动信息 */
+ 261   1          uart_puts("\r\n\r\n");
+ 262   1          uart_puts("================================================\r\n");
+ 263   1          uart_puts("  RS485 Optocoupler Output Test Program\r\n");
+ 264   1          uart_puts("================================================\r\n");
+ 265   1          uart_puts("  MCU: STC12C5A60S2 @ 11.0592MHz\r\n");
+ 266   1          uart_puts("  UART: 9600, 8N1\r\n");
+ 267   1          uart_puts("  Test Channels: OUT1 ~ OUT12\r\n");
+ 268   1          uart_puts("  Test Duration: ");
+ 269   1          uart_dec(TEST_DURATION_MS / 1000);
+ 270   1          uart_puts(" seconds per channel\r\n");
+ 271   1          uart_puts("  Test Cycles: ");
+ 272   1          uart_dec(TEST_CYCLE_COUNT);
+ 273   1          uart_puts("\r\n");
+ 274   1          uart_puts("================================================\r\n");
+ 275   1          uart_puts("  ** Connect multimeter to output terminals **\r\n");
+ 276   1          uart_puts("  ** Connect relay loads if needed **\r\n");
+ 277   1          uart_puts("  ** Optocoupler is active LOW **\r\n");
+ 278   1          uart_puts("================================================\r\n");
+ 279   1      
+ 280   1          uart_puts("  Startup: all outputs OFF\r\n");
+ 281   1          report_port_status();
+ 282   1      
+ 283   1          /* 循环测试 */
+ 284   1          for (cycle = 1; cycle <= TEST_CYCLE_COUNT; cycle++) {
+ 285   2              uart_puts("\r\n\r\n");
+ 286   2              uart_puts("################################################\r\n");
+ 287   2              uart_puts("#  TEST CYCLE ");
+ 288   2              uart_dec(cycle);
+ 289   2              uart_puts(" of ");
+ 290   2              uart_dec(TEST_CYCLE_COUNT);
+ 291   2              uart_puts("\r\n");
+ 292   2              uart_puts("################################################\r\n");
+ 293   2      
+ 294   2              /* 测试每个通道 */
+ 295   2              for (channel = 1; channel <= 12; channel++) {
+ 296   3                  test_output_channel(channel);
+ 297   3              }
+ 298   2      
+ 299   2              uart_puts("\r\n");
+ 300   2              uart_puts("  === Cycle ");
+ 301   2              uart_dec(cycle);
+ 302   2              uart_puts(" completed ===\r\n");
+C51 COMPILER V9.54   OPTO_TEST_MAIN                                                        11/27/2026 10:45:05 PAGE 6   
+
+ 303   2          }
+ 304   1      
+ 305   1          /* 测试完成 */
+ 306   1          uart_puts("\r\n\r\n");
+ 307   1          uart_puts("================================================\r\n");
+ 308   1          uart_puts("  ALL TESTS COMPLETED\r\n");
+ 309   1          uart_puts("================================================\r\n");
+ 310   1          uart_puts("  Total cycles: ");
+ 311   1          uart_dec(TEST_CYCLE_COUNT);
+ 312   1          uart_puts("\r\n");
+ 313   1          uart_puts("  All outputs are now OFF\r\n");
+ 314   1          uart_puts("  Test program will now idle\r\n");
+ 315   1          uart_puts("================================================\r\n");
+ 316   1      
+ 317   1          /* 保持所有输出关闭并闲置 */
+ 318   1          all_outputs_off();
+ 319   1      
+ 320   1          while (1) {
+ 321   2              delay_ms(1000);
+ 322   2              uart_putc('.');  /* 心跳指示 */
+ 323   2          }
+ 324   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    857    ----
+   CONSTANT SIZE    =    717    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----       9
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

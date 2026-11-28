@@ -1,0 +1,56 @@
+C51 COMPILER V9.54   TIMER                                                                 11/28/2026 14:54:25 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE TIMER
+OBJECT MODULE PLACED IN .\Objects\timer.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE timer.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Listi
+                    -ngs\timer.lst) TABS(2) OBJECT(.\Objects\timer.obj)
+
+line level    source
+
+   1          #include "timer.h"                      // 引入定时器模块对外接口
+   2          #include "STC12C5A60S2.H"               // 引入 STC12C5A60S2 定时器寄存器定义
+   3          
+   4          static volatile unsigned int tick_ms;   // 由定时器中断递增的系统毫秒计数
+   5          
+   6          void timer_init(void)                   // 初始化 Timer0 为 1 ms 周期中断
+   7          {
+   8   1          AUXR &= ~0xC5;                      // 将 Timer0、Timer1 和波特率定时器设为 12T 时钟
+   9   1          TMOD = 0x21;                        // Timer0 配置为 16 位定时，Timer1 配置为 8 位自动重
+             -载
+  10   1          TH0 = 0xFC;                         // 写入 Timer0 1 ms 重装值的高字节
+  11   1          TL0 = 0x66;                         // 写入 Timer0 1 ms 重装值的低字节
+  12   1          ET0 = 1;                            // 允许 Timer0 中断
+  13   1          TR0 = 1;                            // 启动 Timer0 计时
+  14   1      }
+  15          
+  16          unsigned int timer_now(void)            // 安全读取 16 位系统毫秒计数
+  17          {
+  18   1          unsigned int now;                   // 保存本次读取的时间值
+  19   1          unsigned char was_enabled = ET0;    // 保存 Timer0 中断原有使能状态
+  20   1          ET0 = 0;                            // 暂停 Timer0 中断，避免 16 位读取期间被更新
+  21   1          now = tick_ms;                      // 读取完整的 16 位毫秒计数
+  22   1          ET0 = was_enabled;                  // 恢复调用前的 Timer0 中断状态
+  23   1          return now;                         // 返回稳定的时间快照
+  24   1      }
+  25          
+  26          void timer0_isr(void) interrupt 1       // Timer0 中断服务程序，每毫秒执行一次
+  27          {
+  28   1          TH0 = 0xFC;                         // 重装 Timer0 高字节以保持 1 ms 周期
+  29   1          TL0 = 0x66;                         // 重装 Timer0 低字节以保持 1 ms 周期
+  30   1          ++tick_ms;                          // 推进系统毫秒计数
+  31   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =     55    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =      2    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

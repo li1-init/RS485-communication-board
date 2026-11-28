@@ -1,0 +1,10 @@
+".\Objects\main.obj",
+".\Objects\timer.obj",
+".\Objects\serial.obj",
+".\Objects\adc.obj",
+".\Objects\modbus.obj",
+".\Objects\board.obj",
+".\Objects\STARTUP.obj" 
+TO ".\Objects\RS485_Controller" 
+PRINT(".\Listings\RS485_Controller.m51") RAMSIZE(256) 
+XDATA( 0X0000-0X03FF )

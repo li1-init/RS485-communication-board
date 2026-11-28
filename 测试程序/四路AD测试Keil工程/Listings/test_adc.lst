@@ -1,0 +1,141 @@
+C51 COMPILER V9.54   TEST_ADC                                                              11/28/2026 14:00:10 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE TEST_ADC
+OBJECT MODULE PLACED IN .\Objects\test_adc.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE test_adc.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Li
+                    -stings\test_adc.lst) TABS(2) OBJECT(.\Objects\test_adc.obj)
+
+line level    source
+
+   1          /**
+   2           * @file test_adc.c
+   3           * @brief 采集 STC12C5A60S2 的 ADC4～ADC7，映射到实板 ADC1～ADC4。
+   4           */
+   5          #include <intrins.h>
+   6          
+   7          #include "STC12C5A60S2.H"
+   8          #include "test_adc.h"
+   9          #include "test_board.h"
+  10          
+  11          #define ADC_FIRST_CHANNEL 4U       /* 实板 ADC1 从硬件通道 4 开始连续排列。 */
+  12          #define ADC_ALIGN_RIGHT 0x04U      /* AUXR1.ADRJ，清零后高 8 位在 ADC_RES。 */
+  13          #define ADC_CTRL_POWER 0x80U       /* 上电，速度位保持 00，选择最慢的转换档。 */
+  14          #define ADC_CTRL_START 0x08U       /* 写 1 发起转换。 */
+  15          #define ADC_CTRL_DONE 0x10U        /* 硬件置 1 表示转换完成。 */
+  16          #define ADC_RESULT_LOW_MASK 0x03U  /* 左对齐时 ADC_RESL 的低两位是结果的最低两位。 */
+  17          #define ADC_POWER_SETTLE_US 2000UL /* ADC 使能后预留 2 ms 上电稳定时间。 */
+  18          #define ADC_TIMEOUT_TICKS 20U      /* 约 5.2 ms 的单次转换等待上限。 */
+  19          #define ADC_POLL_LIMIT 4096U       /* 时基失效时仍保证转换等待能退出。 */
+  20          
+  21          sbit AD_RS485_DIR = P1^0;           /* MAX485 方向脚，低电平禁用总线发送。 */
+  22          
+  23          /**
+  24           * @brief 把模拟输入设为高阻，启动 ADC 后等待稳定再允许采样。
+  25           * @param pin_config 指向调用者提供的 P1ASF 快照存储位置。
+  26           * @return ADC_INIT_OK 表示可以尝试转换；其他状态表示上电等待失败或参数无效。
+  27           */
+  28          AdcInitStatus Adc_Init(uint8_t *pin_config)
+  29          {
+  30   1          if (pin_config == 0)               /* 没有存储位置时禁止写入空指针。 */
+  31   1          {
+  32   2              return ADC_INIT_INVALID_ARGUMENT; /* 无法返回诊断快照，不启动 ADC。 */
+  33   2          }
+  34   1          AD_RS485_DIR = false;              /* 不占用 RS485 总线，本测试只经 USB 串口发送。 */
+  35   1          P1M0 &= (uint8_t)~ADC_TEST_PIN_MASK; /* 清除模拟位的 M0，保留串口和 RS485 方向脚模式�
+             -�� */
+  36   1          P1M1 |= ADC_TEST_PIN_MASK;          /* 将四个 ADC 引脚配置为高阻输入。 */
+  37   1          P1ASF = ADC_TEST_PIN_MASK;          /* 与板级配置一致，直接设置 P1.4～P1.7 的模拟功�
+             -�位。 */
+  38   1          AUXR1 &= (uint8_t)~ADC_ALIGN_RIGHT; /* 选择与结果拼接一致的左对齐格式。 */
+  39   1          *pin_config = P1ASF;               /* 仅保存回读快照；是否能采样由转换和实测结果�
+             -��证。 */
+  40   1          ADC_CONTR = ADC_CTRL_POWER;         /* 上电且暂不发起转换。 */
+  41   1          if (!Board_DelayUs(ADC_POWER_SETTLE_US)) /* 稳定时间由独立硬件计数保证。 */
+  42   1          {
+  43   2              ADC_CONTR = 0U;                 /* 计时失败时关闭 ADC，避免报告未稳定的读数。 *
+             -/
+  44   2              return ADC_INIT_SETTLE_ERROR;   /* 上报 PCA 稳定等待失败，不进入采样。 */
+  45   2          }
+  46   1          return ADC_INIT_OK;                 /* ADC 可接收转换请求。 */
+  47   1      }
+  48          
+  49          /**
+  50           * @brief 启动一次 ADC 转换并在有限时间内取回结果。
+C51 COMPILER V9.54   TEST_ADC                                                              11/28/2026 14:00:10 PAGE 2   
+
+  51           * @param channel 已校验的硬件 ADC 通道号 4～7。
+  52           * @return 成功返回原始 10 位值，等待超时返回 ADC_TEST_INVALID_SAMPLE。
+  53           */
+  54          static uint16_t convert(uint8_t channel)
+  55          {
+  56   1          const uint8_t setup = ADC_CTRL_POWER | channel; /* 保存当前通道、供电状态及慢速档。 */
+  57   1          const uint16_t started_at = Board_Now();        /* 启动转换前的 Timer0 节拍。 */
+  58   1          uint16_t guard;                                /* 转换标志轮询次数，限制异常等待。 */
+  59   1          uint16_t result;                               /* 保存拼接后的 10 位转换结果。 */
+  60   1      
+  61   1          ADC_CONTR = setup | ADC_CTRL_START;          /* 清除旧完成标志，选择通道并启动本次转
+             -换。 */
+  62   1          _nop_();                                    /* 启动写入后留出寄存器生效的第一拍。 */
+  63   1          _nop_();                                    /* 继续等待，不提前读取完成标志。 */
+  64   1          _nop_();                                    /* 补足启动后规定的指令间隔。 */
+  65   1          _nop_();                                    /* 第四个空操作后才开始轮询。 */
+  66   1          for (guard = 0U; guard < ADC_POLL_LIMIT; ++guard) /* 等待完成标志或任一超时条件。 */
+  67   1          {
+  68   2              if ((ADC_CONTR & ADC_CTRL_DONE) != 0U)   /* 只采用本次转换已完成的数据。 */
+  69   2              {
+  70   3                  result = ((uint16_t)ADC_RES << 2U) | (ADC_RESL & ADC_RESULT_LOW_MASK); /* 拼接高 8 位和�
+             -� 2 位。 */
+  71   3                  ADC_CONTR = setup;                   /* 清除本次标志并保持 ADC 上电。 */
+  72   3                  return result;                       /* 真实样本可能是 0，不能把它当作超时。 
+             -*/
+  73   3              }
+  74   2              if ((uint16_t)(Board_Now() - started_at) >= ADC_TIMEOUT_TICKS) /* 无符号差值可跨时基回�
+             -�。 */
+  75   2              {
+  76   3                  break;                               /* 结束本次转换等待，避免拖住其他通道。
+             - */
+  77   3              }
+  78   2          }
+  79   1          ADC_CONTR = setup;                            /* 清除启动与完成位，为下一路转换恢复�
+             -�致状态。 */
+  80   1          return ADC_TEST_INVALID_SAMPLE;               /* 上层将失败样本显示为 TIMEOUT。 */
+  81   1      }
+  82          
+  83          /**
+  84           * @brief 把实板端子索引映射成 ADC 硬件通道，舍弃首样本后取有效值。
+  85           * @param index 实板端子索引 0～3。
+  86           * @return 有效的 10 位采样值，或表示失败的 ADC_TEST_INVALID_SAMPLE。
+  87           */
+  88          uint16_t Adc_Read(uint8_t index)
+  89          {
+  90   1          uint8_t channel;                             /* 保存端子映射后的硬件通道号。 */
+  91   1      
+  92   1          if (index >= ADC_TEST_CHANNEL_COUNT)         /* 排除不属于这四个模拟端子的索引。 */
+  93   1          {
+  94   2              return ADC_TEST_INVALID_SAMPLE;           /* 不触发未知通道转换。 */
+  95   2          }
+  96   1          channel = ADC_FIRST_CHANNEL + index;          /* ADC1～4 依次映射到硬件通道 4～7。 */
+  97   1          if (convert(channel) == ADC_TEST_INVALID_SAMPLE) /* 首次转换用于减小通道切换残留的影�
+             -�。 */
+  98   1          {
+  99   2              return ADC_TEST_INVALID_SAMPLE;           /* 首次转换超时，直接交由上层报告。 */
+ 100   2          }
+ 101   1          return convert(channel);                      /* 采用同一通道的第二次转换结果。 */
+ 102   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+C51 COMPILER V9.54   TEST_ADC                                                              11/28/2026 14:00:10 PAGE 3   
+
+   CODE SIZE        =    184    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----       6
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

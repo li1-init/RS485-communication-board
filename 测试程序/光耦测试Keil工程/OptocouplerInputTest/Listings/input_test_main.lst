@@ -1,0 +1,122 @@
+C51 COMPILER V9.54   INPUT_TEST_MAIN                                                       11/28/2026 11:39:05 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE INPUT_TEST_MAIN
+OBJECT MODULE PLACED IN .\Objects\input_test_main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE input_test_main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRI
+                    -NT(.\Listings\input_test_main.lst) TABS(2) OBJECT(.\Objects\input_test_main.obj)
+
+line level    source
+
+   1          /**
+   2           * @file input_test_main.c
+   3           * @brief 定时扫描和消抖 12 路输入，将电平快照交给串口报告模块。
+   4           */
+   5          #include "test_board.h"
+   6          #include "test_report.h"
+   7          
+   8          #define SAMPLE_TICKS 38U                                  /* 约 10 ms 的采样间隔。 */
+   9          #define STABLE_SAMPLES 3U                                 /* 连续三次不同才确认变化。 */
+  10          #define REPORT_TICKS (BOARD_TICKS_PER_SECOND * 3U)          /* 3 秒无变化时主动上报。 */
+  11          
+  12          typedef struct
+  13          {
+  14              uint16_t stable;                        /* 已消抖位图，位 0～11 对应实物输入。 */
+  15              uint16_t raw;                           /* 最近一次 GPIO 采样的位图。 */
+  16              uint16_t last_sample;                   /* 最近一次采样起点，单位为 Timer0 节拍。 */
+  17              uint16_t last_report;                   /* 最近一次发送尝试结束的 Timer0 节拍，用于 3 
+             -秒上报。 */
+  18              uint8_t consecutive[BOARD_INPUT_COUNT]; /* 每路独立的连续变化次数，到 3 次后归零。 *
+             -/
+  19          } InputTestState;
+  20          
+  21          static InputTestState input_state;         /* 主循环私有状态，启动时各路消抖计数为零。
+             - */
+  22          
+  23          /**
+  24           * @brief 读取原始输入一次，并分别确认各通道的稳定变化。
+  25           */
+  26          static void sample_inputs(void)
+  27          {
+  28   1          uint8_t index;                          /* 遍历所有 12 路输入的索引。 */
+  29   1          uint16_t mask = 1U;                     /* 从 IN1 对应的最低位开始。 */
+  30   1      
+  31   1          input_state.raw = Board_ReadInputs();   /* 同一份 GPIO 快照用于诊断和消抖。 */
+  32   1          for (index = 0U; index < BOARD_INPUT_COUNT; ++index) /* 每路独立累计，避免相互影响。 */
+  33   1          {
+  34   2              if (!((input_state.raw ^ input_state.stable) & mask)) /* 异或后只检查当前位：电平回�
+             -�稳定值，不确认变化。 */
+  35   2              {
+  36   3                  input_state.consecutive[index] = 0U; /* 清除尚未达到确认门槛的计数。 */
+  37   3              }
+  38   2              else
+  39   2              {
+  40   3                  ++input_state.consecutive[index];   /* 本路再次读到不同电平，累计一次候选变�
+             -��。 */
+  41   3                  if (input_state.consecutive[index] >= STABLE_SAMPLES) /* 连续三次不同，确认变化。 
+             -*/
+  42   3                  {
+  43   4                      input_state.consecutive[index] = 0U; /* 下一次变化重新累计。 */
+  44   4                      input_state.stable ^= mask;     /* 仅翻转已通过消抖的输入位。 */
+  45   4                  }
+  46   3              }
+  47   2              mask <<= 1;                            /* 移到下一路输入位。 */
+  48   2          }
+C51 COMPILER V9.54   INPUT_TEST_MAIN                                                       11/28/2026 11:39:05 PAGE 2   
+
+  49   1      }
+  50          
+  51          /**
+  52           * @brief 持续扫描输入，在状态变化或 3 秒间隔到达时发送诊断报告。
+  53           */
+  54          #pragma OPTIMIZE (5)
+  55          void main(void)
+  56          {
+  57   1          uint16_t now;                           /* 本轮轮询的 Timer0 节拍。 */
+  58   1          uint16_t previous;                      /* 采样前的稳定位图，用于识别边沿。 */
+  59   1      
+  60   1          if (!Board_Init())                       /* 配置失败时保持全部输出关闭。 */
+  61   1          {
+  62   2              while (true)                         /* 等待复位，避免启动配置不完整的外设。 */
+  63   2              {
+  64   3              }
+  65   2          }
+  66   1          input_state.raw = BOARD_INPUT_MASK;      /* 光耦默认未导通，初值为全部高电平。 */
+  67   1          input_state.stable = BOARD_INPUT_MASK;   /* 上电已接通的输入由首次消抖识别。 */
+  68   1          input_state.last_sample = Board_Now();   /* 后续采样以当前时基为起点。 */
+  69   1          input_state.last_report = input_state.last_sample; /* 从上电起开始计算首个报告周期。 */
+  70   1          while (true)                            /* 每轮先采样，再检查是否需要串口上报。 */
+  71   1          {
+  72   2              now = Board_Now();                   /* 读取同一轮的原子时间快照。 */
+  73   2              previous = input_state.stable;       /* 保存采样前的稳定状态。 */
+  74   2              if ((uint16_t)(now - input_state.last_sample) >= SAMPLE_TICKS) /* 回绕安全的采样间隔。 *
+             -/
+  75   2              {
+  76   3                  input_state.last_sample = now;   /* 本轮开始一个新的采样间隔。 */
+  77   3                  sample_inputs();                /* 执行一次原始读取和逐路消抖。 */
+  78   3              }
+  79   2              if ((previous != input_state.stable) ||
+  80   2                  ((uint16_t)(now - input_state.last_report) >= REPORT_TICKS)) /* 边沿或心跳触发整组报
+             -告。 */
+  81   2              {
+  82   3                  Report_Input(input_state.stable, input_state.raw); /* 报告模块遇超时自行截断，当�
+             -��扫描无需等待重发。 */
+  83   3                  input_state.last_report = Board_Now();             /* 从发送结束起重新计算 3 秒。 
+             -*/
+  84   3              }
+  85   2          }
+  86   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    204    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =     20       6
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

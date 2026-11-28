@@ -1,0 +1,8 @@
+".\Objects\ad_test_main.obj",
+".\Objects\STARTUP.obj",
+".\Objects\test_board.obj",
+".\Objects\test_adc.obj",
+".\Objects\test_report.obj" 
+TO ".\Objects\FourChannelAdTest" 
+PRINT(".\Listings\FourChannelAdTest.m51") RAMSIZE(256) 
+XDATA( 0X0000-0X03FF )

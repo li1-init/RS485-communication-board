@@ -1,0 +1,37 @@
+﻿第三方组件与许可声明
+====================
+
+本软件（RS485 / Modbus RTU 上位机）使用以下第三方组件：
+
+1. Qt 6（Qt Company）
+   - 本项目使用 Qt 6.10.2 的 Core / Gui / Widgets / Sql / Svg 模块，动态链接（DLL）。
+   - 许可：GNU Lesser General Public License v3（LGPL-3.0）。
+   - 许可全文见同目录：licenses\LGPL-3.0.txt
+   - Qt 官方许可说明：https://www.qt.io/licensing
+   - 本软件未修改 Qt 库本身。按 LGPL-3.0 要求：
+       * Qt 以动态链接方式使用；
+       * 用户可自行替换程序目录下的 Qt6*.dll 为兼容版本；
+       * 若需获取 Qt 源码，请访问 https://www.qt.io/download-open-source 或 https://code.qt.io/
+
+2. MinGW-w64 运行库（GCC 13.1）
+   - 文件：libgcc_s_seh-1.dll、libstdc++-6.dll、libwinpthread-1.dll
+   - 许可：GNU General Public License v3 with GCC Runtime Library Exception（GCC 运行时库例外）
+   - 说明：这些是 GCC 运行时库，允许随使用 GCC 编译的程序一同分发。
+   - GCC 许可：https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html
+
+3. SQLite
+   - 通过 Qt 的 QSQLITE 驱动使用，SQLite 已内置在 Qt 的 qsqlite.dll 中。
+   - 许可：Public Domain（公共领域）。
+
+4. .NET Framework（仅安装程序使用）
+   - 安装程序与卸载程序使用 .NET Framework 4.x（Windows 10/11 系统自带），纯托管代码。
+   - 许可：Microsoft .NET Framework 许可条款。
+
+5. 图标
+   - resources\modbus.ico：客户指定的原始图标（黑色背景白色 M），随本项目交付。
+
+说明
+----
+- 本工程源码（src、resources 中自有的 qss/svg/json 等）归项目作者所有，客户可按交付约定自由修改。
+- Qt 库本身的版权归 Qt Company 所有，不在本工程源码授权范围内，须遵守 LGPL-3.0。
+- 若未来改为静态链接 Qt，则需按 LGPL-3.0 提供必要的目标文件或改用商业许可，并咨询法律意见。

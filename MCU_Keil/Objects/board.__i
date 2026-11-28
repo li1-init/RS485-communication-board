@@ -1,0 +1,1 @@
+"board.c" OPTIMIZE (8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Listings\board.lst) TABS (2) OBJECT(.\Objects\board.obj)

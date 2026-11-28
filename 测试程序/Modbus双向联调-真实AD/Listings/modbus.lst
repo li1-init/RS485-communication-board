@@ -1,0 +1,320 @@
+C51 COMPILER V9.54   MODBUS                                                                11/28/2026 14:54:25 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE MODBUS
+OBJECT MODULE PLACED IN .\Objects\modbus.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE modbus.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\List
+                    -ings\modbus.lst) TABS(2) OBJECT(.\Objects\modbus.obj)
+
+line level    source
+
+   1          #include "modbus.h"
+   2          #include "adc.h"
+   3          #include "board.h"
+   4          #include "serial.h"
+   5          #include "timer.h"
+   6          
+   7          #define MODBUS_RESPONSE_CAPACITY 47
+   8          #define COMMAND_COUNT 5U        /* 兼容现有 Qt 上位机的五个软件命令线圈。 */
+   9          #define COMMAND_FIRST 12U       /* FC01/FC05 软件命令起始零基地址。 */
+  10          #define RESULT_FIRST 4U         /* FC03 从地址 4 开始读取五个最近结果。 */
+  11          #define HOLDING_COUNT (RESULT_FIRST + COMMAND_COUNT) /* 当前可读保持寄存器数量。 */
+  12          #define SIM_DURATION_MS 600U    /* 模拟等待加保持时间；不驱动物理输出。 */
+  13          
+  14          typedef enum
+  15          {
+  16              COMMAND_IDLE = 0,            /* 本次上电尚无结果。 */
+  17              COMMAND_RUNNING = 1,         /* 已接受，等待模拟动作结束。 */
+  18              COMMAND_DONE = 2,            /* 模拟动作正常完成。 */
+  19              COMMAND_ABORTED = 3          /* 被 OFF 或链路保护取消，不能当作完成。 */
+  20          } CommandResult;
+  21          
+  22          typedef struct
+  23          {
+  24              unsigned int started_ms;      /* 启动时刻，单位毫秒，按差值跨回绕。 */
+  25              CommandResult result;         /* 保留最近结果，避免快速动作结束后被慢轮询错过。
+             - */
+  26          } CommandState;
+  27          
+  28          static xdata unsigned char response[MODBUS_RESPONSE_CAPACITY];
+  29          static unsigned char commands;
+  30          static CommandState command_state[COMMAND_COUNT]; /* 按软件命令编号保存五组状态。 */
+  31          static unsigned char slave_id = MODBUS_SLAVE_DEFAULT;
+  32          static unsigned int failsafe_ms = MODBUS_FAILSAFE_DEFAULT_MS;
+  33          static unsigned int last_valid_request;
+  34          static unsigned int last_owner_request;
+  35          static unsigned char online;
+  36          static unsigned char control_port = 0xFF;
+  37          
+  38          static unsigned int crc16(const unsigned char *bytes, unsigned char count)
+  39          {
+  40   1          unsigned int crc = 0xFFFF;
+  41   1          unsigned char shift;
+  42   1          while (count--) {
+  43   2              crc ^= *bytes++;
+  44   2              for (shift = 0; shift < 8; ++shift)
+  45   2                  crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1;
+  46   2          }
+  47   1          return crc;
+  48   1      }
+  49          
+  50          static void send_frame(unsigned char port, unsigned char *frame,
+  51                                 unsigned char count)
+  52          {
+  53   1          unsigned int crc = crc16(frame, count);
+C51 COMPILER V9.54   MODBUS                                                                11/28/2026 14:54:25 PAGE 2   
+
+  54   1          frame[count] = (unsigned char)crc;
+  55   1          frame[count + 1] = (unsigned char)(crc >> 8);
+  56   1          serial_send(port, frame, count + 2);
+  57   1      }
+  58          
+  59          static void exception(unsigned char port, unsigned char fn,
+  60                                unsigned char error)
+  61          {
+  62   1          response[0] = slave_id;
+  63   1          response[1] = fn | 0x80;
+  64   1          response[2] = error;
+  65   1          send_frame(port, response, 3);
+  66   1      }
+  67          
+  68          static unsigned int input_bits(void)
+  69          {
+  70   1          return commands | ((board_inputs() & 0x7F) << 5);
+  71   1      }
+  72          
+  73          /**
+  74           * @brief 更新某个软件命令；执行期间的重复 ON 不重置计时。
+  75           * @param index 已校验的软件命令索引 0～4。
+  76           * @param value FC05 已校验的 FF00 或 0000。
+  77           */
+  78          static void set_command(unsigned char index, unsigned int value)
+  79          {
+  80   1          unsigned char mask = (unsigned char)(1U << index); /* 只修改当前命令的线圈。 */
+  81   1      
+  82   1          if (value == 0U) {                                     /* 安全初始化和取消都使用 OFF。 */
+  83   2              if (commands & mask) {                            /* 只把仍在运行的动作标为取消。 */
+  84   3                  commands &= (unsigned char)~mask;             /* 清除运行位，供 FC01 读回。 */
+  85   3                  command_state[index].result = COMMAND_ABORTED; /* 保留取消结果。 */
+  86   3              }
+  87   2          } else if (!(commands & mask)) {                       /* 空闲时才接受新的 ON。 */
+  88   2              command_state[index].started_ms = timer_now();     /* 从本次接受命令开始计时。 */
+  89   2              command_state[index].result = COMMAND_RUNNING;     /* 回包仅表示请求接受。 */
+  90   2              commands |= mask;                                  /* 上位机可轮询到运行状态。 */
+  91   2          }
+  92   1      }
+  93          
+  94          static void handle_request(unsigned char port, const unsigned char *request,
+  95                                     unsigned char length)
+  96          {
+  97   1          unsigned int crc, address, count, value, i, bytes, bits, physical;
+  98   1          unsigned char fn, broadcast, active;
+  99   1          if (length != 8) return;
+ 100   1          broadcast = request[0] == 0;
+ 101   1          if (request[0] != slave_id && !broadcast) return;
+ 102   1          crc = request[6] | ((unsigned int)request[7] << 8);
+ 103   1          if (crc16(request, 6) != crc) return;
+ 104   1          fn = request[1];
+ 105   1          if (broadcast && fn != 5 && fn != 6) return;
+ 106   1          address = ((unsigned int)request[2] << 8) | request[3];
+ 107   1          count = ((unsigned int)request[4] << 8) | request[5];
+ 108   1          last_valid_request = timer_now();
+ 109   1          online = 1;
+ 110   1          if (control_port == port) last_owner_request = timer_now();
+ 111   1          response[0] = slave_id;
+ 112   1          response[1] = fn;
+ 113   1      
+ 114   1          if (fn == 1 || fn == 2) {
+ 115   2              if (!count || count > (fn == 1 ? 17 : 24)) {
+C51 COMPILER V9.54   MODBUS                                                                11/28/2026 14:54:25 PAGE 3   
+
+ 116   3                  exception(port, fn, 3);
+ 117   3                  return;
+ 118   3              }
+ 119   2              if (address >= (fn == 1 ? 17 : 24) ||
+ 120   2                  count > (fn == 1 ? 17 : 24) - address) {
+ 121   3                  exception(port, fn, 2);
+ 122   3                  return;
+ 123   3              }
+ 124   2              bits = input_bits();
+ 125   2              physical = board_inputs();
+ 126   2              bytes = (count + 7) / 8;
+ 127   2              response[2] = (unsigned char)bytes;
+ 128   2              for (i = 0; i < bytes; ++i) response[3 + i] = 0;
+ 129   2              for (i = 0; i < count; ++i) {
+ 130   3                  value = address + i;
+ 131   3                  if (fn == 2 && value >= 12)
+ 132   3                      active = (physical & (1U << (value - 12))) != 0;
+ 133   3                  else if (fn == 2)
+ 134   3                      active = (bits & (1U << value)) != 0;
+ 135   3                  else if (value < 12)
+ 136   3                      active = 0U; /* 联调固件不允许任何物理输出导通。 */
+ 137   3                  else
+ 138   3                      active = (commands & (1U << (value - 12))) != 0;
+ 139   3                  if (active)
+ 140   3                      response[3 + i / 8] |= (unsigned char)(1U << (i % 8));
+ 141   3              }
+ 142   2              send_frame(port, response, (unsigned char)(3 + bytes));
+ 143   2              return;
+ 144   2          }
+ 145   1      
+ 146   1          if (fn == 4 || fn == 3) {
+ 147   2              if (!count || count > (fn == 4 ? 21 : HOLDING_COUNT)) {
+ 148   3                  exception(port, fn, 3);
+ 149   3                  return;
+ 150   3              }
+ 151   2              if (address >= (fn == 4 ? 21 : HOLDING_COUNT) ||
+ 152   2                  count > (fn == 4 ? 21 : HOLDING_COUNT) - address) {
+ 153   3                  exception(port, fn, 2);
+ 154   3                  return;
+ 155   3              }
+ 156   2              response[2] = (unsigned char)(count * 2);
+ 157   2              for (i = 0; i < count; ++i) {
+ 158   3                  if (fn == 4) {
+ 159   4                      value = address + i < 20
+ 160   4                            ? adc_sample((unsigned char)(address + i))
+ 161   4                            : (adc_is_valid() ? 1 : 0) | (online ? 2 : 0)
+ 162   4                              | (control_port != 0xFF ? 4 : 0);
+ 163   4                  } else {
+ 164   4                      switch (address + i) {
+ 165   5                      case 0: value = MODBUS_FIRMWARE_VERSION; break;
+ 166   5                      case 1: value = slave_id; break;
+ 167   5                      case 2: value = failsafe_ms / 1000; break;
+ 168   5                      case 3: value = 1; break; /* 保留原协议映射版本字段。 */
+ 169   5                      default: value = command_state[address + i - RESULT_FIRST].result; break; /* 报告对应�
+             -��令的最近结果。 */
+ 170   5                      }
+ 171   4                  }
+ 172   3                  response[3 + i * 2] = (unsigned char)(value >> 8);
+ 173   3                  response[4 + i * 2] = (unsigned char)value;
+ 174   3              }
+ 175   2              send_frame(port, response, (unsigned char)(3 + count * 2));
+ 176   2              return;
+C51 COMPILER V9.54   MODBUS                                                                11/28/2026 14:54:25 PAGE 4   
+
+ 177   2          }
+ 178   1      
+ 179   1          if (fn == 5) {
+ 180   2              if (count != 0 && count != 0xFF00) {
+ 181   3                  if (!broadcast) exception(port, fn, 3);
+ 182   3                  return;
+ 183   3              }
+ 184   2              if (address >= 6 && address < 12) {
+ 185   3                  if (!broadcast) exception(port, fn, 2);
+ 186   3                  return;
+ 187   3              }
+ 188   2              if (address >= 17) {
+ 189   3                  if (!broadcast) exception(port, fn, 2);
+ 190   3                  return;
+ 191   3              }
+ 192   2              if (address < COMMAND_FIRST && count) { /* 拒绝物理输出 ON，仍允许连接时发 OFF。 */
+ 193   3                  if (!broadcast) exception(port, fn, 2); /* 联调版不提供物理开通地址。 */
+ 194   3                  return; /* 也不允许测试请求取得实际输出控制权。 */
+ 195   3              }
+ 196   2              if (broadcast && count) return; /* 模拟启动必须有明确的从站及应答。 */
+ 197   2              if (count && control_port != 0xFF && control_port != port) {
+ 198   3                  if (!broadcast) exception(port, fn, 6);
+ 199   3                  return;
+ 200   3              }
+ 201   2              if (count && control_port == 0xFF) {
+ 202   3                  control_port = port;
+ 203   3                  last_owner_request = timer_now();
+ 204   3              }
+ 205   2              if (address < 6) {
+ 206   3                  board_outputs_off(); /* 回应连接时发送的安全 OFF，始终全关。 */
+ 207   3              } else if (address >= 12 && address < 17) {
+ 208   3                  set_command((unsigned char)(address - COMMAND_FIRST), count); /* 只调度模拟动作。 */
+ 209   3              } else {
+ 210   3                  if (!broadcast) exception(port, fn, 2);
+ 211   3                  return;
+ 212   3              }
+ 213   2              if (!commands) control_port = 0xFF; /* 已无动作占用控制权。 */
+ 214   2              if (!broadcast) {
+ 215   3                  for (i = 0; i < 6; ++i) response[i] = request[i];
+ 216   3                  send_frame(port, response, 6);
+ 217   3              }
+ 218   2              return;
+ 219   2          }
+ 220   1      
+ 221   1          if (fn == 6) {
+ 222   2              if (control_port != 0xFF && control_port != port) {
+ 223   3                  if (!broadcast) exception(port, fn, 6);
+ 224   3                  return;
+ 225   3              }
+ 226   2              if (address != 2 || count < 2 || count > 30) {
+ 227   3                  if (!broadcast) exception(port, fn, address != 2 ? 2 : 3);
+ 228   3                  return;
+ 229   3              }
+ 230   2              failsafe_ms = count * 1000U;
+ 231   2              if (!broadcast) {
+ 232   3                  for (i = 0; i < 6; ++i) response[i] = request[i];
+ 233   3                  send_frame(port, response, 6);
+ 234   3              }
+ 235   2              return;
+ 236   2          }
+ 237   1          if (!broadcast) exception(port, fn, 1);
+ 238   1      }
+C51 COMPILER V9.54   MODBUS                                                                11/28/2026 14:54:25 PAGE 5   
+
+ 239          
+ 240          void modbus_init(void)
+ 241          {
+ 242   1          unsigned char index; /* 逐个初始化五个命令的结果及时间字段。 */
+ 243   1          for (index = 0U; index < COMMAND_COUNT; ++index) {
+ 244   2              command_state[index].started_ms = 0U; /* 空闲状态下起点不参与计时。 */
+ 245   2              command_state[index].result = COMMAND_IDLE; /* 避免把复位误报为正常完成。 */
+ 246   2          }
+ 247   1          commands = 0;
+ 248   1          slave_id = MODBUS_SLAVE_DEFAULT;
+ 249   1          failsafe_ms = MODBUS_FAILSAFE_DEFAULT_MS;
+ 250   1          last_valid_request = 0;
+ 251   1          last_owner_request = 0;
+ 252   1          online = 0;
+ 253   1          control_port = 0xFF;
+ 254   1          board_outputs_off(); /* 上电时保持所有物理输出关闭。 */
+ 255   1      }
+ 256          
+ 257          void modbus_task(void)
+ 258          {
+ 259   1          unsigned int now = timer_now();
+ 260   1          unsigned char index; /* 轮询五个软件动作，不阻塞 ADC 和 Modbus。 */
+ 261   1          if (control_port != 0xFF &&
+ 262   1              (unsigned int)(now - last_owner_request) >= failsafe_ms) {
+ 263   2              for (index = 0U; index < COMMAND_COUNT; ++index) {
+ 264   3                  set_command(index, 0U); /* 链路失效时把仍在跑的动作标为取消。 */
+ 265   3              }
+ 266   2              board_outputs_off(); /* 通信保护再次明确关闭物理输出。 */
+ 267   2              control_port = 0xFF;
+ 268   2          }
+ 269   1          for (index = 0U; index < COMMAND_COUNT; ++index) {
+ 270   2              if (command_state[index].result == COMMAND_RUNNING &&
+ 271   2                  (unsigned int)(now - command_state[index].started_ms) >= SIM_DURATION_MS) {
+ 272   3                  command_state[index].result = COMMAND_DONE; /* 保留完成结果，供 FC03 查询。 */
+ 273   3                  commands &= (unsigned char)~(1U << index);    /* FC01 同步反映运行位已关闭。 */
+ 274   3              }
+ 275   2          }
+ 276   1          if (!commands) control_port = 0xFF; /* 正常结束最后一个动作后释放控制权。 */
+ 277   1          if (online && (unsigned int)(now - last_valid_request) >= failsafe_ms)
+ 278   1              online = 0;
+ 279   1      }
+ 280          
+ 281          void modbus_poll(unsigned char port)
+ 282          {
+ 283   1          unsigned char request[SERIAL_RX_CAPACITY];
+ 284   1          unsigned char count = serial_take_frame(port, request, sizeof(request));
+ 285   1          if (count) handle_request(port, request, count);
+ 286   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =   2028    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =     47    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =     25      49
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

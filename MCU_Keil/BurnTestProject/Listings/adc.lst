@@ -1,0 +1,13 @@
+C51 COMPILER V9.54   ADC                                                                   11/25/2026 11:42:48 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE ADC
+OBJECT MODULE PLACED IN .\Objects\adc.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE adc.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Listing
+                    -s\adc.lst) TABS(2) OBJECT(.\Objects\adc.obj)
+
+line level    source
+
+*** ERROR C318 OF adc.c: can't open file 'adc.c'
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  1 ERROR(S)

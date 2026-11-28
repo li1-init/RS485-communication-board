@@ -1,0 +1,229 @@
+C51 COMPILER V9.54   MAIN                                                                  11/25/2026 15:05:18 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE MAIN
+OBJECT MODULE PLACED IN .\Objects\main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Listin
+                    -gs\main.lst) TABS(2) OBJECT(.\Objects\main.obj)
+
+line level    source
+
+   1          #include "STC12C5A60S2.H"
+   2          #include "serial.h"
+   3          #include "timer.h"
+   4          
+   5          #define SLAVE_ID 1
+   6          #define RX_CAPACITY 8
+   7          #define FIRMWARE_VERSION 0x0202
+   8          #define ADC_STEP_MS 500U
+   9          #define ADC_CYCLE_STEPS 40U
+  10          
+  11          static xdata unsigned char response[47];
+  12          static unsigned int outputs;
+  13          static unsigned char commands;
+  14          static unsigned int failsafe_seconds = 5;
+  15          static unsigned int last_request;
+  16          static unsigned short adc_last_step;
+  17          static unsigned char adc_step;
+  18          
+  19          static void advance_adc_demo(unsigned short now)
+  20          {
+  21   1          unsigned short elapsed = (unsigned short)(now - adc_last_step);
+  22   1          unsigned int steps = elapsed / ADC_STEP_MS;
+  23   1          if (steps) {
+  24   2              adc_last_step += steps * ADC_STEP_MS;
+  25   2              adc_step = (unsigned char)((adc_step + steps) % ADC_CYCLE_STEPS);
+  26   2          }
+  27   1      }
+  28          
+  29          static unsigned int adc_demo_sample(unsigned int index)
+  30          {
+  31   1          unsigned int channel = index / 5U;
+  32   1          unsigned int step = (adc_step + channel * 9U) % ADC_CYCLE_STEPS;
+  33   1          if (step > 20U) step = ADC_CYCLE_STEPS - step;
+  34   1          return 20U + step * 48U + index % 5U;
+  35   1      }
+  36          
+  37          static unsigned int crc16(unsigned char *buf, unsigned char length)
+  38          {
+  39   1          unsigned int crc = 0xFFFF;
+  40   1          unsigned char shift;
+  41   1          while (length--) {
+  42   2              crc ^= *buf++;
+  43   2              for (shift = 0; shift < 8; ++shift)
+  44   2                  crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1;
+  45   2          }
+  46   1          return crc;
+  47   1      }
+  48          
+  49          static void reply(unsigned char port, unsigned char length)
+  50          {
+  51   1          unsigned int crc = crc16(response, length);
+  52   1          response[length] = (unsigned char)crc;
+  53   1          response[length + 1] = (unsigned char)(crc >> 8);
+  54   1          serial_send(port, response, length + 2);
+C51 COMPILER V9.54   MAIN                                                                  11/25/2026 15:05:18 PAGE 2   
+
+  55   1      }
+  56          
+  57          static void exception_reply(unsigned char port, unsigned char fn,
+  58                                      unsigned char error)
+  59          {
+  60   1          response[0] = SLAVE_ID;
+  61   1          response[1] = fn | 0x80;
+  62   1          response[2] = error;
+  63   1          reply(port, 3);
+  64   1      }
+  65          
+  66          static void handle_frame(unsigned char port, unsigned char *request)
+  67          {
+  68   1          unsigned int requested_crc;
+  69   1          unsigned int address;
+  70   1          unsigned int count;
+  71   1          unsigned int value;
+  72   1          unsigned int i;
+  73   1          unsigned char fn = request[1];
+  74   1          unsigned char bytes;
+  75   1      
+  76   1          if (request[0] != SLAVE_ID) return;
+  77   1          requested_crc = request[6] | ((unsigned int)request[7] << 8);
+  78   1          if (crc16(request, 6) != requested_crc) return;
+  79   1          last_request = timer_now();
+  80   1          address = ((unsigned int)request[2] << 8) | request[3];
+  81   1          count = ((unsigned int)request[4] << 8) | request[5];
+  82   1          response[0] = SLAVE_ID;
+  83   1          response[1] = fn;
+  84   1      
+  85   1          if (fn == 1 || fn == 2) {
+  86   2              unsigned int limit = (fn == 1) ? 17 : 24;
+  87   2              if (!count || address >= limit || count > limit - address) {
+  88   3                  exception_reply(port, fn, 2);
+  89   3                  return;
+  90   3              }
+  91   2              bytes = (unsigned char)((count + 7) / 8);
+  92   2              response[2] = bytes;
+  93   2              for (i = 0; i < bytes; ++i) response[3 + i] = 0;
+  94   2              for (i = 0; i < count; ++i) {
+  95   3                  value = address + i;
+  96   3                  if ((fn == 1 && value < 6 && (outputs & (1U << value))) ||
+  97   3                      (fn == 1 && value >= 12 && (commands & (1U << (value - 12)))) ||
+  98   3                      (fn == 2 && value < 5 && (commands & (1U << value))) ||
+  99   3                      (fn == 2 && ((value >= 12 && !(value & 1)) ||
+ 100   3                                   (value >= 5 && value < 12 && (value & 1))))) {
+ 101   4                      response[3 + i / 8] |= (unsigned char)(1U << (i % 8));
+ 102   4                  }
+ 103   3              }
+ 104   2              reply(port, (unsigned char)(3 + bytes));
+ 105   2              return;
+ 106   2          }
+ 107   1      
+ 108   1          if (fn == 3 || fn == 4) {
+ 109   2              unsigned int limit = (fn == 3) ? 4 : 21;
+ 110   2              if (!count || address >= limit || count > limit - address) {
+ 111   3                  exception_reply(port, fn, 2);
+ 112   3                  return;
+ 113   3              }
+ 114   2              response[2] = (unsigned char)(count * 2);
+ 115   2              for (i = 0; i < count; ++i) {
+ 116   3                  if (fn == 3) {
+C51 COMPILER V9.54   MAIN                                                                  11/25/2026 15:05:18 PAGE 3   
+
+ 117   4                      value = (address + i == 0) ? FIRMWARE_VERSION :
+ 118   4                              (address + i == 1) ? SLAVE_ID :
+ 119   4                              (address + i == 2) ? failsafe_seconds : 1;
+ 120   4                  } else {
+ 121   4                      value = (address + i < 20) ? adc_demo_sample(address + i) : 3;
+ 122   4                  }
+ 123   3                  response[3 + i * 2] = (unsigned char)(value >> 8);
+ 124   3                  response[4 + i * 2] = (unsigned char)value;
+ 125   3              }
+ 126   2              reply(port, (unsigned char)(3 + count * 2));
+ 127   2              return;
+ 128   2          }
+ 129   1      
+ 130   1          if (fn == 5) {
+ 131   2              if (count != 0 && count != 0xFF00) {
+ 132   3                  exception_reply(port, fn, 3);
+ 133   3                  return;
+ 134   3              }
+ 135   2              if (address >= 6 && address < 12) {
+ 136   3                  exception_reply(port, fn, 2);
+ 137   3                  return;
+ 138   3              }
+ 139   2              if (address < 6) {
+ 140   3                  if (count) outputs |= 1U << address;
+ 141   3                  else outputs &= ~(1U << address);
+ 142   3              } else if (address >= 12 && address < 17) {
+ 143   3                  if (count) commands |= 1U << (address - 12);
+ 144   3                  else commands &= ~(1U << (address - 12));
+ 145   3              } else {
+ 146   3                  exception_reply(port, fn, 2);
+ 147   3                  return;
+ 148   3              }
+ 149   2              for (i = 0; i < 6; ++i) response[i] = request[i];
+ 150   2              reply(port, 6);
+ 151   2              return;
+ 152   2          }
+ 153   1      
+ 154   1          if (fn == 6) {
+ 155   2              if (address != 2 || count < 2 || count > 30) {
+ 156   3                  exception_reply(port, fn, address != 2 ? 2 : 3);
+ 157   3                  return;
+ 158   3              }
+ 159   2              failsafe_seconds = count;
+ 160   2              for (i = 0; i < 6; ++i) response[i] = request[i];
+ 161   2              reply(port, 6);
+ 162   2              return;
+ 163   2          }
+ 164   1          exception_reply(port, fn, 1);
+ 165   1      }
+ 166          
+ 167          void main(void)
+ 168          {
+ 169   1          unsigned char request[RX_CAPACITY];
+ 170   1          unsigned char port;
+ 171   1          unsigned char count;
+ 172   1          P0 = 0xFF;
+ 173   1          P1 = 0xFF;
+ 174   1          P2 = 0xFF;
+ 175   1          P3 = 0xFF;
+ 176   1          P4 = 0xFF;
+ 177   1          P1 &= 0xFE; /* RS485 direction: receive until replying. */
+ 178   1          AUXR1 &= ~0x10; /* UART2 on P1.2/P1.3, as wired on the board. */
+C51 COMPILER V9.54   MAIN                                                                  11/25/2026 15:05:18 PAGE 4   
+
+ 179   1          timer_init();
+ 180   1          serial_init();
+ 181   1          serial_start();
+ 182   1          adc_last_step = timer_now();
+ 183   1          outputs = 0;
+ 184   1          commands = 0;
+ 185   1          while (1) {
+ 186   2              advance_adc_demo(timer_now());
+ 187   2              if ((outputs || commands) &&
+ 188   2                  (unsigned int)(timer_now() - last_request) >= failsafe_seconds * 1000U) {
+ 189   3                  outputs = 0;
+ 190   3                  commands = 0;
+ 191   3              }
+ 192   2              for (port = SERIAL_PORT_USB; port <= SERIAL_PORT_RS485; ++port) {
+ 193   3                  count = serial_take_frame(port, request, RX_CAPACITY);
+ 194   3                  if (count == 8) handle_frame(port, request);
+ 195   3              }
+ 196   2          }
+ 197   1      }
+ 198          
+ 199          
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =   1619    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =     47    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =     10      35
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

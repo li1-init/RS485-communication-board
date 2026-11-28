@@ -1,0 +1,143 @@
+BL51 BANKED LINKER/LOCATER V6.22                                                        11/17/2026  11:36:37  PAGE 1
+
+
+BL51 BANKED LINKER/LOCATER V6.22, INVOKED BY:
+D:\KEIL\C51\BIN\BL51.EXE D:\USERS\ADMINISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ¿\MCU_KEIL\OBJECTS\STARTUP.OBJ, D:\USERS\ADMI
+>> NISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ¿\MCU_KEIL\OBJECTS\BOARD.OBJ, D:\USERS\ADMINISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ
+>> ¿\MCU_KEIL\OBJECTS\MAIN.OBJ TO D:\USERS\ADMINISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ¿\MCU_KEIL\OBJECTS\RS485_CONTROLLER
+
+
+MEMORY MODEL: SMALL
+
+
+INPUT MODULES INCLUDED:
+  D:\USERS\ADMINISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ¿\MCU_KEIL\OBJECTS\STARTUP.OBJ (?C_STARTUP)
+  D:\USERS\ADMINISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ¿\MCU_KEIL\OBJECTS\BOARD.OBJ (BOARD)
+  D:\USERS\ADMINISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ¿\MCU_KEIL\OBJECTS\MAIN.OBJ (MAIN)
+  D:\KEIL\C51\LIB\C51S.LIB (?C_INIT)
+  D:\KEIL\C51\LIB\C51S.LIB (?C?CLDPTR)
+  D:\KEIL\C51\LIB\C51S.LIB (?C?CLDOPTR)
+  D:\KEIL\C51\LIB\C51S.LIB (?C?IMUL)
+  D:\KEIL\C51\LIB\C51S.LIB (?C?UIDIV)
+
+
+LINK MAP OF MODULE:  D:\USERS\ADMINISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ¿\MCU_KEIL\OBJECTS\RS485_CONTROLLER (?C_STARTUP)
+
+
+            TYPE    BASE      LENGTH    RELOCATION   SEGMENT NAME
+            -----------------------------------------------------
+
+            * * * * * * *   D A T A   M E M O R Y   * * * * * * *
+            REG     0000H     0008H     ABSOLUTE     "REG BANK 0"
+            DATA    0008H     002FH     UNIT         _DATA_GROUP_
+            DATA    0037H     0026H     UNIT         ?DT?MAIN
+            IDATA   005DH     0001H     UNIT         ?STACK
+
+            * * * * * * *  X D A T A   M E M O R Y  * * * * * * *
+            XDATA   0000H     0055H     UNIT         ?XD?MAIN
+
+            * * * * * * *   C O D E   M E M O R Y   * * * * * * *
+            CODE    0000H     0003H     ABSOLUTE     
+            CODE    0003H     0008H     UNIT         ?C_INITSEG
+            CODE    000BH     0003H     ABSOLUTE     
+            CODE    000EH     0013H     UNIT         ?PR?TIMER0_ISR?MAIN
+                    0021H     0002H                  *** GAP ***
+            CODE    0023H     0003H     ABSOLUTE     
+            CODE    0026H     001DH     UNIT         ?PR?BOARD_INIT?BOARD
+            CODE    0043H     0003H     ABSOLUTE     
+            CODE    0046H     0531H     UNIT         ?PR?_HANDLE_REQUEST?MAIN
+            CODE    0577H     00ADH     UNIT         ?C?LIB_CODE
+            CODE    0624H     008CH     UNIT         ?C_C51STARTUP
+            CODE    06B0H     008AH     UNIT         ?PR?MAIN?MAIN
+            CODE    073AH     0083H     UNIT         ?PR?_POLL_PORT?MAIN
+            CODE    07BDH     0060H     UNIT         ?PR?UART2_ISR?MAIN
+            CODE    081DH     005EH     UNIT         ?PR?_BOARD_OUTPUTS?BOARD
+            CODE    087BH     005EH     UNIT         ?PR?_SEND_FRAME?MAIN
+            CODE    08D9H     005DH     UNIT         ?PR?_CRC16?MAIN
+            CODE    0936H     005DH     UNIT         ?PR?UART1_ISR?MAIN
+            CODE    0993H     004CH     UNIT         ?PR?SAMPLE_ALL?MAIN
+            CODE    09DFH     004AH     UNIT         ?PR?BOARD_INPUTS?BOARD
+            CODE    0A29H     003FH     UNIT         ?PR?_BOARD_ADC?BOARD
+            CODE    0A68H     001BH     UNIT         ?PR?_UART_SEND?MAIN
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/17/2026  11:36:37  PAGE 2
+
+
+            CODE    0A83H     0017H     UNIT         ?PR?INPUT_BITS?MAIN
+            CODE    0A9AH     0016H     UNIT         ?PR?_EXCEPTION?MAIN
+
+
+
+OVERLAY MAP OF MODULE:   D:\USERS\ADMINISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ¿\MCU_KEIL\OBJECTS\RS485_CONTROLLER (?C_START
+>> UP)
+
+
+SEGMENT                            DATA_GROUP 
+  +--> CALLED SEGMENT            START    LENGTH
+------------------------------------------------
+?C_C51STARTUP                    -----    -----
+  +--> ?PR?MAIN?MAIN
+  +--> ?C_INITSEG
+
+?PR?MAIN?MAIN                    -----    -----
+  +--> ?PR?BOARD_INIT?BOARD
+  +--> ?PR?SAMPLE_ALL?MAIN
+  +--> ?PR?_POLL_PORT?MAIN
+  +--> ?PR?_BOARD_OUTPUTS?BOARD
+
+?PR?BOARD_INIT?BOARD             -----    -----
+  +--> ?PR?_BOARD_OUTPUTS?BOARD
+
+?PR?SAMPLE_ALL?MAIN              0008H    0004H
+  +--> ?PR?_BOARD_ADC?BOARD
+
+?PR?_POLL_PORT?MAIN              0008H    0009H
+  +--> ?PR?_HANDLE_REQUEST?MAIN
+
+?PR?_HANDLE_REQUEST?MAIN         0011H    0016H
+  +--> ?PR?_CRC16?MAIN
+  +--> ?PR?INPUT_BITS?MAIN
+  +--> ?PR?_BOARD_OUTPUTS?BOARD
+  +--> ?PR?_SEND_FRAME?MAIN
+  +--> ?PR?_EXCEPTION?MAIN
+
+?PR?_CRC16?MAIN                  0031H    0006H
+
+?PR?INPUT_BITS?MAIN              -----    -----
+  +--> ?PR?BOARD_INPUTS?BOARD
+
+?PR?_SEND_FRAME?MAIN             002AH    0007H
+  +--> ?PR?_CRC16?MAIN
+  +--> ?PR?_UART_SEND?MAIN
+
+?PR?_EXCEPTION?MAIN              0027H    0003H
+  +--> ?PR?_SEND_FRAME?MAIN
+
+
+
+SYMBOL TABLE OF MODULE:  D:\USERS\ADMINISTRATOR\DESKTOP\ÏîÄ¿\RS485Í¨Ñ¶°åÏîÄ¿\MCU_KEIL\OBJECTS\RS485_CONTROLLER (?C_START
+>> UP)
+
+  VALUE           TYPE          NAME
+  ----------------------------------
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/17/2026  11:36:37  PAGE 3
+
+
+
+  -------         MODULE        ?C?CLDPTR
+  C:0577H         PUBLIC        ?C?CLDPTR
+  -------         ENDMOD        ?C?CLDPTR
+
+  -------         MODULE        ?C?CLDOPTR
+  C:0590H         PUBLIC        ?C?CLDOPTR
+  -------         ENDMOD        ?C?CLDOPTR
+
+  -------         MODULE        ?C?IMUL
+  C:05BDH         PUBLIC        ?C?IMUL
+  -------         ENDMOD        ?C?IMUL
+
+  -------         MODULE        ?C?UIDIV
+  C:05CFH         PUBLIC        ?C?UIDIV
+  -------         ENDMOD        ?C?UIDIV
+
+Program Size: data=94.0 xdata=85 code=2734
+LINK/LOCATE RUN COMPLETE.  0 WARNING(S),  0 ERROR(S)

@@ -1,0 +1,212 @@
+C51 COMPILER V9.54   INPUT_TEST_MAIN                                                       11/27/2026 14:56:56 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE INPUT_TEST_MAIN
+OBJECT MODULE PLACED IN .\Objects\input_test_main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE input_test_main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRI
+                    -NT(.\Listings\input_test_main.lst) TABS(2) OBJECT(.\Objects\input_test_main.obj)
+
+line level    source
+
+   1          #include "STC12C5A60S2.H"
+   2          
+   3          #define INPUT_COUNT 12U
+   4          #define STABLE_SAMPLES 3U
+   5          #define SAMPLE_TICKS 38U
+   6          #define REPORT_TICKS 11520U
+   7          #define RELAY_TOGGLE_TICKS 5760U
+   8          
+   9          static volatile unsigned int timer_ticks;
+  10          static unsigned int relay_ticks;
+  11          
+  12          /* Physical OUT1 is active low on this board. */
+  13          sbit RELAY_OUT1 = P0^3;
+  14          
+  15          /* Physical EXT_IN1 through EXT_IN12, after LTV-846S pin pairing. */
+  16          sbit IN1  = P4^1;
+  17          sbit IN2  = P4^4;
+  18          sbit IN3  = P2^7;
+  19          sbit IN4  = P2^6;
+  20          sbit IN5  = P2^1;
+  21          sbit IN6  = P2^0;
+  22          sbit IN7  = P4^0;
+  23          sbit IN8  = P3^7;
+  24          sbit IN9  = P3^2;
+  25          sbit IN10 = P3^3;
+  26          sbit IN11 = P3^4;
+  27          sbit IN12 = P3^5;
+  28          
+  29          static void init_board(void)
+  30          {
+  31   1          EA = 0;
+  32   1          P0 = 0xFF;
+  33   1          P2 = 0xFF;
+  34   1          P3 = 0xFF;
+  35   1          P4 = 0xFF;
+  36   1          P0M1 = 0x00;
+  37   1          P0M0 = 0xFF;
+  38   1          P2M0 = 0x3C;
+  39   1          P2M1 = 0xC3;
+  40   1          P3M0 &= 0x43;
+  41   1          P3M1 = (P3M1 & 0x43) | 0xBC;
+  42   1          P4M0 &= 0xEC;
+  43   1          P4M1 |= 0x13;
+  44   1      
+  45   1          AUXR &= 0x3E; /* Timer0 and Timer1 use 12T. UART1 uses Timer1. */
+  46   1          PCON &= 0x7F;
+  47   1          TMOD = 0x22;
+  48   1          TH1 = 0xFD;
+  49   1          TL1 = 0xFD;
+  50   1          SCON = 0x50;
+  51   1          TR1 = 1;
+  52   1          /* Auto-reload every 240 clocks at 921600 Hz: 3840 ticks/s. */
+  53   1          TH0 = 16;
+  54   1          TL0 = 16;
+C51 COMPILER V9.54   INPUT_TEST_MAIN                                                       11/27/2026 14:56:56 PAGE 2   
+
+  55   1          TF0 = 0;
+  56   1          ET0 = 1;
+  57   1          TR0 = 1;
+  58   1          EA = 1;
+  59   1      }
+  60          
+  61          void timer0_isr(void) interrupt 1
+  62          {
+  63   1          ++timer_ticks;
+  64   1          if (++relay_ticks == RELAY_TOGGLE_TICKS) {
+  65   2              relay_ticks = 0;
+  66   2              RELAY_OUT1 = !RELAY_OUT1;
+  67   2          }
+  68   1      }
+  69          
+  70          static unsigned int clock_now(void)
+  71          {
+  72   1          unsigned int ticks;
+  73   1          ET0 = 0;
+  74   1          ticks = timer_ticks;
+  75   1          ET0 = 1;
+  76   1          return ticks;
+  77   1      }
+  78          
+  79          static void uart_putc(unsigned char ch)
+  80          {
+  81   1          SBUF = ch;
+  82   1          while (!TI) { }
+  83   1          TI = 0;
+  84   1      }
+  85          
+  86          static unsigned int read_inputs(void)
+  87          {
+  88   1          unsigned int levels = 0;
+  89   1          if (IN1)  levels |= 0x001;
+  90   1          if (IN2)  levels |= 0x002;
+  91   1          if (IN3)  levels |= 0x004;
+  92   1          if (IN4)  levels |= 0x008;
+  93   1          if (IN5)  levels |= 0x010;
+  94   1          if (IN6)  levels |= 0x020;
+  95   1          if (IN7)  levels |= 0x040;
+  96   1          if (IN8)  levels |= 0x080;
+  97   1          if (IN9)  levels |= 0x100;
+  98   1          if (IN10) levels |= 0x200;
+  99   1          if (IN11) levels |= 0x400;
+ 100   1          if (IN12) levels |= 0x800;
+ 101   1          return levels;
+ 102   1      }
+ 103          
+ 104          static void uart_puts(const char code *text)
+ 105          {
+ 106   1          while (*text) {
+ 107   2              uart_putc(*text++);
+ 108   2          }
+ 109   1      }
+ 110          
+ 111          static void send_levels(unsigned int levels, unsigned int raw)
+ 112          {
+ 113   1          unsigned char channel;
+ 114   1          unsigned char digit;
+ 115   1          unsigned char raw_check = raw & 0x31U; /* IN1, IN5, IN6 */
+ 116   1          uart_puts("\r\n/**************************************/\r\n");
+C51 COMPILER V9.54   INPUT_TEST_MAIN                                                       11/27/2026 14:56:56 PAGE 3   
+
+ 117   1          for (channel = 1; channel <= INPUT_COUNT; ++channel) {
+ 118   2              uart_puts("input");
+ 119   2              digit = channel;
+ 120   2              if (digit >= 10U) {
+ 121   3                  uart_putc('1');
+ 122   3                  digit -= 10U;
+ 123   3              }
+ 124   2              uart_putc('0' + digit);
+ 125   2              if (channel < 10U) {
+ 126   3                  uart_putc(' ');
+ 127   3              }
+ 128   2              uart_puts(" : ");
+ 129   2              uart_putc((levels & 1U) ? '1' : '0');
+ 130   2              uart_puts("\r\n");
+ 131   2              levels >>= 1;
+ 132   2          }
+ 133   1          uart_puts("raw P4.1=");
+ 134   1          uart_putc((raw_check & 0x01U) ? '1' : '0');
+ 135   1          uart_puts("  P2.1=");
+ 136   1          uart_putc((raw_check & 0x10U) ? '1' : '0');
+ 137   1          uart_puts("  P2.0=");
+ 138   1          uart_putc((raw_check & 0x20U) ? '1' : '0');
+ 139   1          uart_puts("\r\n");
+ 140   1      }
+ 141          
+ 142          /* Keep this polling loop below the C51 global optimization levels. */
+ 143          #pragma OPTIMIZE (5)
+ 144          void main(void)
+ 145          {
+ 146   1          unsigned char consecutive[INPUT_COUNT];
+ 147   1          unsigned char i;
+ 148   1          unsigned int stable = 0x0FFF; /* Unpowered inputs read high. */
+ 149   1          unsigned int raw = 0x0FFF;
+ 150   1          unsigned int previous;
+ 151   1          unsigned int mask;
+ 152   1          unsigned int now;
+ 153   1          unsigned int last_sample;
+ 154   1          unsigned int last_report;
+ 155   1      
+ 156   1          init_board();
+ 157   1          for (i = 0; i < INPUT_COUNT; ++i) {
+ 158   2              consecutive[i] = 0;
+ 159   2          }
+ 160   1          last_sample = last_report = clock_now();
+ 161   1      
+ 162   1          while (1) {
+ 163   2              now = clock_now();
+ 164   2              previous = stable;
+ 165   2              if ((unsigned int)(now - last_sample) >= SAMPLE_TICKS) {
+ 166   3                  last_sample = now;
+ 167   3                  raw = read_inputs();
+ 168   3                  for (i = 0, mask = 1; i < INPUT_COUNT; ++i, mask <<= 1) {
+ 169   4                      if (!((raw ^ stable) & mask)) {
+ 170   5                          consecutive[i] = 0;
+ 171   5                      } else if (++consecutive[i] >= STABLE_SAMPLES) {
+ 172   5                          consecutive[i] = 0;
+ 173   5                          stable ^= mask;
+ 174   5                      }
+ 175   4                  }
+ 176   3              }
+ 177   2              if (stable != previous || (unsigned int)(now - last_report) >= REPORT_TICKS) {
+ 178   3                  send_levels(stable, raw);
+C51 COMPILER V9.54   INPUT_TEST_MAIN                                                       11/27/2026 14:56:56 PAGE 4   
+
+ 179   3                  last_report = clock_now();
+ 180   3              }
+ 181   2          }
+ 182   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    621    ----
+   CONSTANT SIZE    =     84    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =      4      24
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

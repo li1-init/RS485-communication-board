@@ -1,0 +1,46 @@
+C51 COMPILER V9.54   MAIN                                                                  11/28/2026 14:54:25 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE MAIN
+OBJECT MODULE PLACED IN .\Objects\main.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Listin
+                    -gs\main.lst) TABS(2) OBJECT(.\Objects\main.obj)
+
+line level    source
+
+   1          #include "adc.h"       // 引入 ADC 采集模块接口
+   2          #include "board.h"     // 引入板级 IO 初始化接口
+   3          #include "modbus.h"    // 引入 Modbus 协议处理接口
+   4          #include "serial.h"    // 引入双串口通信接口
+   5          #include "timer.h"     // 引入系统毫秒计时接口
+   6          
+   7          void main(void)        // 单片机程序入口
+   8          {
+   9   1          board_init();      // 初始化板上引脚并将所有物理输出置为关闭
+  10   1          timer_init();      // 配置并启动 1 ms 系统定时基准
+  11   1          serial_init();     // 配置 USB 串口和 RS485 串口，但暂不开放中断
+  12   1          modbus_init();     // 初始化 Modbus 从站状态、地址和安全超时
+  13   1          serial_start();    // 所有模块就绪后再开放串口和总中断
+  14   1          adc_init();        // 时基已开始计数，在首次转换前等待 ADC 上电稳定。
+  15   1      
+  16   1          while (1) {                                    // 主循环持续轮询各模块任务
+  17   2              adc_task();                                // 到达采样周期时更新四路 ADC 样本
+  18   2              modbus_task();                             // 检查通信在线状态和输出失效保护
+  19   2              modbus_poll(SERIAL_PORT_USB);              // 处理 USB 串口收到的 Modbus 请求
+  20   2              modbus_poll(SERIAL_PORT_RS485);            // 处理 RS485 串口收到的 Modbus 请求
+  21   2          }                                              // 主循环永不退出
+  22   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =     36    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

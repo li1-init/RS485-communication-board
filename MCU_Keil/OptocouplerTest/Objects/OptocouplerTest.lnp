@@ -1,0 +1,5 @@
+".\Objects\opto_test_main.obj",
+".\Objects\STARTUP.obj" 
+TO ".\Objects\OptocouplerTest" 
+PRINT(".\Listings\OptocouplerTest.m51") RAMSIZE(256) 
+XDATA( 0X0000-0X03FF )

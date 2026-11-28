@@ -1,0 +1,11 @@
+Build target 'STC12C5A60S2'
+compiling main.c...
+main.c(39): error C141: syntax error near ')'
+main.c(43): error C141: syntax error near 'code'
+main.c(68): error C208: '_exception_reply': too many actual parameters
+main.c(89): error C208: '_exception_reply': too many actual parameters
+main.c(110): error C208: '_exception_reply': too many actual parameters
+main.c(114): error C208: '_exception_reply': too many actual parameters
+main.c(124): error C208: '_exception_reply': too many actual parameters
+main.c(137): error C208: '_exception_reply': too many actual parameters
+Target not created.

@@ -1,0 +1,114 @@
+C51 COMPILER V9.54   TEST_REPORT                                                           11/28/2026 11:39:07 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE TEST_REPORT
+OBJECT MODULE PLACED IN .\Objects\test_report.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE test_report.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.
+                    -\Listings\test_report.lst) TABS(2) OBJECT(.\Objects\test_report.obj)
+
+line level    source
+
+   1          /**
+   2           * @file test_report.c
+   3           * @brief 生成两种光耦测试工程使用的串口文本。
+   4           */
+   5          #include "test_board.h"
+   6          #include "test_report.h"
+   7          
+   8          /**
+   9           * @brief 逐字符输出程序存储器中的固定文本。
+  10           * @param text 指向以零结尾的编译期字符串。
+  11           * @return true 表示完整发送，false 表示遇到发送超时。
+  12           */
+  13          bool Report_Text(const char code *text)
+  14          {
+  15   1          while (*text)                            /* 按顺序发送，遇到字符串结束符时退出。 */
+  16   1          {
+  17   2              if (!Board_SendChar(*text))          /* 字符超时时停止当前行，避免持续阻塞。 */
+  18   2              {
+  19   3                  return false;                    /* 调用者可停止发送当前一组报告。 */
+  20   3              }
+  21   2              ++text;                              /* 移到下一字符。 */
+  22   2          }
+  23   1          return true;                             /* 已到达结尾且没有字符超时。 */
+  24   1      }
+  25          
+  26          /**
+  27           * @brief 输出 1～12 的十进制编号。
+  28           * @param channel 输入或输出端子的编号。
+  29           * @return true 表示编号已发出，false 表示未完成。
+  30           */
+  31          bool Report_Channel(uint8_t channel)
+  32          {
+  33   1          if (channel >= 10U)                      /* 两位编号先输出十位。 */
+  34   1          {
+  35   2              if (!Board_SendChar('1'))            /* 十位发送异常时停止，避免留下错误编号。 
+             -*/
+  36   2              {
+  37   3                  return false;                    /* 编号发送失败。 */
+  38   3              }
+  39   2              channel -= 10U;                      /* 取剩余个位。 */
+  40   2          }
+  41   1          return Board_SendChar('0' + channel);    /* 发送个位并返回底层发送结果。 */
+  42   1      }
+  43          
+  44          #if TEST_RELAY_ENABLED
+              /**
+               * @brief 输出单个电平的 ASCII 表示。
+               * @param high true 为高电平，false 为低电平。
+               * @return true 表示已发出，false 表示串口超时。
+               */
+              static bool send_level(bool high)
+              {
+                  return Board_SendChar(high ? '1' : '0'); /* 保持原报告的高 1、低 0 格式。 */
+              }
+C51 COMPILER V9.54   TEST_REPORT                                                           11/28/2026 11:39:07 PAGE 2   
+
+              
+              /**
+               * @brief 打印完整的输入快照，随后附上三路原始 GPIO 电平。
+               * @param stable 位 0～11 对应稳定电平。
+               * @param raw 位 0、4、5 对应 IN1、IN5、IN6 原始电平。
+               */
+              void Report_Input(uint16_t stable, uint16_t raw)
+              {
+                  uint8_t channel;                         /* 按端子顺序遍历 IN1～IN12。 */
+              
+                  if (!Report_Text("\r\n/**************************************/\r\n")) /* 分隔线发送失败时放�
+             -�本组。 */
+                  {
+                      return;                              /* 下一次触发时从新的报告边界开始。 */
+                  }
+                  for (channel = 1U; channel <= BOARD_INPUT_COUNT; ++channel) /* 所有输入各占一行。 */
+                  {
+                      if (!Report_Text("input") || !Report_Channel(channel) ||
+                          !Report_Text(channel < 10U ? "  : " : " : ") ||
+                          !send_level((stable & 1U) != 0U) || !Report_Text("\r\n")) /* 任一字段超时即停止。 */
+                      {
+                          return;                          /* 当前报告不完整，等待下次触发。 */
+                      }
+                      stable >>= 1;                        /* 将下一端子的电平移入最低位。 */
+                  }
+                  if (Report_Text("raw P4.1=") && send_level((raw & 0x01U) != 0U) &&
+                      Report_Text("  P2.1=") && send_level((raw & 0x10U) != 0U) &&
+                      Report_Text("  P2.0=") && send_level((raw & 0x20U) != 0U)) /* 诊断字段不经过消抖。 */
+                  {
+                      (void)Report_Text("\r\n");            /* 补上诊断行换行，超时则等下次触发再发新
+             -报告。 */
+                  }
+              }
+              #endif
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =     70    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----       3
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

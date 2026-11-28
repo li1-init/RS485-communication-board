@@ -1,0 +1,6 @@
+Build target 'STC12C5A60S2'
+linking...
+Program Size: data=96.0 xdata=127 code=3461
+creating hex file from ".\Objects\RS485_Controller"...
+".\Objects\RS485_Controller" - 0 Error(s), 0 Warning(s).
+Build Time Elapsed:  00:00:00

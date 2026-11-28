@@ -1,0 +1,6 @@
+Build target 'STC12C5A60S2'
+linking...
+Program Size: data=9.0 xdata=0 code=267
+creating hex file from ".\Objects\BurnTest"...
+".\Objects\BurnTest" - 0 Error(s), 0 Warning(s).
+Build Time Elapsed:  00:00:00

@@ -1,0 +1,5 @@
+".\Objects\main.obj",
+".\Objects\STARTUP.obj" 
+TO ".\Objects\BurnTest" 
+PRINT(".\Listings\BurnTest.m51") RAMSIZE(256) 
+XDATA( 0X0000-0X03FF )

@@ -1,0 +1,564 @@
+BL51 BANKED LINKER/LOCATER V6.22                                                        11/28/2026  11:39:07  PAGE 1
+
+
+BL51 BANKED LINKER/LOCATER V6.22, INVOKED BY:
+D:\KEIL\C51\BIN\BL51.EXE .\Objects\opto_test_main.obj, .\Objects\STARTUP.obj, .\Objects\test_board.obj, .\Objects\test_r
+>> eport.obj TO .\Objects\OptocouplerTest PRINT (.\Listings\OptocouplerTest.m51) RAMSIZE (256) XDATA (0X0000-0X03FF)
+
+
+MEMORY MODEL: SMALL
+
+
+INPUT MODULES INCLUDED:
+  .\Objects\opto_test_main.obj (OPTO_TEST_MAIN)
+  .\Objects\STARTUP.obj (?C_STARTUP)
+  .\Objects\test_board.obj (TEST_BOARD)
+  .\Objects\test_report.obj (TEST_REPORT)
+  D:\KEIL\C51\LIB\C51S.LIB (?C?ISTPTR)
+  D:\KEIL\C51\LIB\C51S.LIB (?C?LMUL)
+  D:\KEIL\C51\LIB\C51S.LIB (?C?ULDIV)
+  D:\KEIL\C51\LIB\C51S.LIB (?C?ULCMP)
+
+
+LINK MAP OF MODULE:  .\Objects\OptocouplerTest (OPTO_TEST_MAIN)
+
+
+            TYPE    BASE      LENGTH    RELOCATION   SEGMENT NAME
+            -----------------------------------------------------
+
+            * * * * * * *   D A T A   M E M O R Y   * * * * * * *
+            REG     0000H     0008H     ABSOLUTE     "REG BANK 0"
+            DATA    0008H     0013H     UNIT         _DATA_GROUP_
+            DATA    001BH     0005H     UNIT         ?DT?OPTO_TEST_MAIN
+            DATA    0020H     0002H     UNIT         ?DT?TEST_BOARD
+            IDATA   0022H     0001H     UNIT         ?STACK
+
+            * * * * * * *   C O D E   M E M O R Y   * * * * * * *
+            CODE    0000H     0003H     ABSOLUTE     
+                    0003H     0008H                  *** GAP ***
+            CODE    000BH     0003H     ABSOLUTE     
+            CODE    000EH     014DH     UNIT         ?C?LIB_CODE
+            CODE    015BH     00FEH     UNIT         ?PR?_BOARD_DELAYUS?TEST_BOARD
+            CODE    0259H     0097H     UNIT         ?CO?OPTO_TEST_MAIN
+            CODE    02F0H     0076H     UNIT         ?PR?BOARD_INIT?TEST_BOARD
+            CODE    0366H     0068H     UNIT         ?PR?MAIN?OPTO_TEST_MAIN
+            CODE    03CEH     0047H     UNIT         ?PR?FINISH_CHANNEL?OPTO_TEST_MAIN
+            CODE    0415H     0040H     UNIT         ?PR?_BOARD_SENDCHAR?TEST_BOARD
+            CODE    0455H     0029H     UNIT         ?PR?BEGIN_OFF_PHASE?OPTO_TEST_MAIN
+            CODE    047EH     0026H     UNIT         ?PR?_BOARD_SELECTOUTPUT?TEST_BOARD
+            CODE    04A4H     0024H     UNIT         ?PR?_REPORT_TEXT?TEST_REPORT
+            CODE    04C8H     0022H     UNIT         ?PR?_REPORT_CHANNEL?TEST_REPORT
+            CODE    04EAH     0020H     UNIT         ?PR?_READ_PCA_COUNT?TEST_BOARD
+            CODE    050AH     0013H     UNIT         ?PR?BOARD_NOW?TEST_BOARD
+            CODE    051DH     000DH     UNIT         ?PR?TIMER0_ISR?TEST_BOARD
+            CODE    052AH     000CH     UNIT         ?C_C51STARTUP
+            CODE    0536H     000CH     UNIT         ?PR?CONFIGURE_UART?TEST_BOARD
+            CODE    0542H     000CH     UNIT         ?CO?TEST_BOARD
+
+
+
+OVERLAY MAP OF MODULE:   .\Objects\OptocouplerTest (OPTO_TEST_MAIN)
+
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/28/2026  11:39:07  PAGE 2
+
+
+
+SEGMENT                                      DATA_GROUP 
+  +--> CALLED SEGMENT                      START    LENGTH
+----------------------------------------------------------
+?C_C51STARTUP                              -----    -----
+  +--> ?PR?MAIN?OPTO_TEST_MAIN
+
+?PR?MAIN?OPTO_TEST_MAIN                    0008H    0002H
+  +--> ?PR?BOARD_INIT?TEST_BOARD
+  +--> ?CO?OPTO_TEST_MAIN
+  +--> ?PR?_REPORT_TEXT?TEST_REPORT
+  +--> ?PR?BEGIN_OFF_PHASE?OPTO_TEST_MAIN
+  +--> ?PR?BOARD_NOW?TEST_BOARD
+  +--> ?PR?_BOARD_SENDCHAR?TEST_BOARD
+  +--> ?PR?_BOARD_SELECTOUTPUT?TEST_BOARD
+  +--> ?PR?FINISH_CHANNEL?OPTO_TEST_MAIN
+
+?PR?BOARD_INIT?TEST_BOARD                  -----    -----
+  +--> ?PR?CONFIGURE_UART?TEST_BOARD
+  +--> ?PR?_BOARD_DELAYUS?TEST_BOARD
+
+?PR?_BOARD_DELAYUS?TEST_BOARD              000AH    0010H
+  +--> ?PR?_READ_PCA_COUNT?TEST_BOARD
+
+?PR?_READ_PCA_COUNT?TEST_BOARD             001AH    0001H
+
+?PR?_REPORT_TEXT?TEST_REPORT               000AH    0002H
+  +--> ?PR?_BOARD_SENDCHAR?TEST_BOARD
+
+?PR?_BOARD_SENDCHAR?TEST_BOARD             -----    -----
+  +--> ?PR?BOARD_NOW?TEST_BOARD
+  +--> ?PR?CONFIGURE_UART?TEST_BOARD
+
+?PR?BEGIN_OFF_PHASE?OPTO_TEST_MAIN         -----    -----
+  +--> ?PR?_BOARD_SELECTOUTPUT?TEST_BOARD
+  +--> ?CO?OPTO_TEST_MAIN
+  +--> ?PR?_REPORT_TEXT?TEST_REPORT
+  +--> ?PR?_REPORT_CHANNEL?TEST_REPORT
+  +--> ?PR?BOARD_NOW?TEST_BOARD
+
+?PR?_BOARD_SELECTOUTPUT?TEST_BOARD         -----    -----
+  +--> ?CO?TEST_BOARD
+
+?PR?_REPORT_CHANNEL?TEST_REPORT            000AH    0001H
+  +--> ?PR?_BOARD_SENDCHAR?TEST_BOARD
+
+?PR?FINISH_CHANNEL?OPTO_TEST_MAIN          -----    -----
+  +--> ?PR?_BOARD_SELECTOUTPUT?TEST_BOARD
+  +--> ?CO?OPTO_TEST_MAIN
+  +--> ?PR?_REPORT_TEXT?TEST_REPORT
+  +--> ?PR?_REPORT_CHANNEL?TEST_REPORT
+  +--> ?PR?BOARD_NOW?TEST_BOARD
+  +--> ?PR?BEGIN_OFF_PHASE?OPTO_TEST_MAIN
+
+
+
+SYMBOL TABLE OF MODULE:  .\Objects\OptocouplerTest (OPTO_TEST_MAIN)
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/28/2026  11:39:07  PAGE 3
+
+
+
+  VALUE           TYPE          NAME
+  ----------------------------------
+
+  -------         MODULE        OPTO_TEST_MAIN
+  C:0000H         SYMBOL        _ICE_DUMMY_
+  C:0455H         SYMBOL        begin_off_phase
+  C:0366H         PUBLIC        main
+  D:001BH         SYMBOL        output_state
+  C:03CEH         SYMBOL        finish_channel
+  -------         PROC          BEGIN_OFF_PHASE
+  C:0455H         LINE#         33
+  C:0455H         LINE#         34
+  C:0455H         LINE#         35
+  C:045AH         LINE#         37
+  C:0473H         LINE#         40
+  C:0476H         LINE#         41
+  C:047DH         LINE#         42
+  -------         ENDPROC       BEGIN_OFF_PHASE
+  -------         PROC          FINISH_CHANNEL
+  C:03CEH         LINE#         47
+  C:03CEH         LINE#         48
+  C:03CEH         LINE#         49
+  C:03D3H         LINE#         51
+  C:03ECH         LINE#         54
+  C:03F1H         LINE#         55
+  C:03F1H         LINE#         56
+  C:03F6H         LINE#         57
+  C:03F6H         LINE#         58
+  C:03F9H         LINE#         59
+  C:0400H         LINE#         60
+  C:0408H         LINE#         62
+  C:0408H         LINE#         63
+  C:040AH         LINE#         64
+  C:040DH         LINE#         65
+  C:040FH         LINE#         67
+  C:040FH         LINE#         68
+  C:0411H         LINE#         69
+  C:0411H         LINE#         70
+  C:0414H         LINE#         71
+  -------         ENDPROC       FINISH_CHANNEL
+  -------         PROC          MAIN
+  -------         DO            
+  D:0008H         SYMBOL        now
+  -------         ENDDO         
+  C:0366H         LINE#         77
+  C:0366H         LINE#         78
+  C:0366H         LINE#         81
+  C:036CH         LINE#         82
+  C:036CH         LINE#         83
+  C:036CH         LINE#         84
+  C:036CH         LINE#         85
+  C:036EH         LINE#         86
+  C:036EH         LINE#         87
+  C:0371H         LINE#         88
+  C:0374H         LINE#         89
+  C:037BH         LINE#         90
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/28/2026  11:39:07  PAGE 4
+
+
+  C:037EH         LINE#         91
+  C:037EH         LINE#         92
+  C:037EH         LINE#         93
+  C:0385H         LINE#         94
+  C:038AH         LINE#         95
+  C:038AH         LINE#         96
+  C:0398H         LINE#         97
+  C:0398H         LINE#         98
+  C:039DH         LINE#         99
+  C:03A3H         LINE#         100
+  C:03A3H         LINE#         101
+  C:03A5H         LINE#         102
+  C:03B3H         LINE#         103
+  C:03B3H         LINE#         104
+  C:03B7H         LINE#         105
+  C:03B7H         LINE#         106
+  C:03BCH         LINE#         107
+  C:03BFH         LINE#         108
+  C:03C6H         LINE#         109
+  C:03C8H         LINE#         111
+  C:03C8H         LINE#         112
+  C:03CBH         LINE#         113
+  C:03CBH         LINE#         114
+  C:03CBH         LINE#         115
+  -------         ENDPROC       MAIN
+  -------         ENDMOD        OPTO_TEST_MAIN
+
+  -------         MODULE        ?C_STARTUP
+  C:052AH         SEGMENT       ?C_C51STARTUP
+  I:0022H         SEGMENT       ?STACK
+  C:0000H         PUBLIC        ?C_STARTUP
+  D:00E0H         SYMBOL        ACC
+  D:00F0H         SYMBOL        B
+  D:0083H         SYMBOL        DPH
+  D:0082H         SYMBOL        DPL
+  N:0000H         SYMBOL        IBPSTACK
+  N:0100H         SYMBOL        IBPSTACKTOP
+  N:0080H         SYMBOL        IDATALEN
+  C:052DH         SYMBOL        IDATALOOP
+  N:0000H         SYMBOL        PBPSTACK
+  N:0100H         SYMBOL        PBPSTACKTOP
+  N:0000H         SYMBOL        PDATALEN
+  N:0000H         SYMBOL        PDATASTART
+  N:0000H         SYMBOL        PPAGE
+  N:0000H         SYMBOL        PPAGEENABLE
+  D:00A0H         SYMBOL        PPAGE_SFR
+  D:0081H         SYMBOL        SP
+  C:052AH         SYMBOL        STARTUP1
+  N:0000H         SYMBOL        XBPSTACK
+  N:0000H         SYMBOL        XBPSTACKTOP
+  N:0000H         SYMBOL        XDATALEN
+  N:0000H         SYMBOL        XDATASTART
+  C:0000H         LINE#         126
+  C:052AH         LINE#         133
+  C:052CH         LINE#         134
+  C:052DH         LINE#         135
+  C:052EH         LINE#         136
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/28/2026  11:39:07  PAGE 5
+
+
+  C:0530H         LINE#         185
+  C:0533H         LINE#         196
+  -------         ENDMOD        ?C_STARTUP
+
+  -------         MODULE        TEST_BOARD
+  C:0000H         SYMBOL        _ICE_DUMMY_
+  D:0093H         PUBLIC        P0M1
+  D:0096H         PUBLIC        P2M0
+  D:0080H         PUBLIC        P0
+  D:00B2H         PUBLIC        P3M0
+  D:0095H         PUBLIC        P2M1
+  D:0090H         PUBLIC        P1
+  C:050AH         PUBLIC        Board_Now
+  D:00B4H         PUBLIC        P4M0
+  D:00B1H         PUBLIC        P3M1
+  D:00A0H         PUBLIC        P2
+  D:00B3H         PUBLIC        P4M1
+  D:00B0H         PUBLIC        P3
+  D:00C0H         PUBLIC        P4
+  D:00C8H         PUBLIC        P5
+  B:00A8H.7       PUBLIC        EA
+  C:015BH         PUBLIC        _Board_DelayUs
+  B:00D8H.7       PUBLIC        CF
+  D:00F9H         PUBLIC        CH
+  D:00A8H         PUBLIC        IE
+  D:00E9H         PUBLIC        CL
+  B:00D8H.6       PUBLIC        CR
+  D:00B8H         PUBLIC        IP
+  B:0098H.1       PUBLIC        TI
+  D:00D9H         PUBLIC        CMOD
+  D:00D8H         PUBLIC        CCON
+  D:0020H         SYMBOL        timer_ticks
+  D:0099H         PUBLIC        SBUF
+  D:0087H         PUBLIC        PCON
+  D:0098H         PUBLIC        SCON
+  D:0089H         PUBLIC        TMOD
+  D:0088H         PUBLIC        TCON
+  C:04EAH         SYMBOL        _read_pca_count
+  D:00F0H         PUBLIC        B
+  D:008EH         PUBLIC        AUXR
+  C:051DH         PUBLIC        Timer0_Isr
+  C:047EH         PUBLIC        _Board_SelectOutput
+  D:00E0H         PUBLIC        ACC
+  B:00A8H.1       PUBLIC        ET0
+  B:0088H.5       PUBLIC        TF0
+  D:008CH         PUBLIC        TH0
+  D:008DH         PUBLIC        TH1
+  D:008AH         PUBLIC        TL0
+  D:008BH         PUBLIC        TL1
+  B:0088H.4       PUBLIC        TR0
+  B:0088H.6       PUBLIC        TR1
+  C:0415H         PUBLIC        _Board_SendChar
+  C:02F0H         PUBLIC        Board_Init
+  C:0536H         SYMBOL        configure_uart
+  D:00D0H         PUBLIC        PSW
+  D:0094H         PUBLIC        P0M0
+  -------         PROC          CONFIGURE_UART
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/28/2026  11:39:07  PAGE 6
+
+
+  C:0536H         LINE#         37
+  C:0536H         LINE#         38
+  C:0536H         LINE#         39
+  C:0538H         LINE#         40
+  C:053BH         LINE#         41
+  C:053EH         LINE#         42
+  C:0541H         LINE#         43
+  -------         ENDPROC       CONFIGURE_UART
+  -------         PROC          _READ_PCA_COUNT
+  D:0001H         SYMBOL        count
+  -------         DO            
+  D:001AH         SYMBOL        attempt
+  D:0007H         SYMBOL        high
+  D:0005H         SYMBOL        low
+  -------         ENDDO         
+  C:04EAH         LINE#         50
+  C:04EAH         LINE#         51
+  C:04EAH         LINE#         56
+  C:04EDH         LINE#         57
+  C:04EDH         LINE#         58
+  C:04EFH         LINE#         59
+  C:04F1H         LINE#         60
+  C:04F5H         LINE#         61
+  C:04F5H         LINE#         62
+  C:04FDH         LINE#         63
+  C:0500H         LINE#         64
+  C:0500H         LINE#         65
+  C:0507H         LINE#         66
+  C:0509H         LINE#         67
+  -------         ENDPROC       _READ_PCA_COUNT
+  -------         PROC          _BOARD_DELAYUS
+  D:000AH         SYMBOL        duration_us
+  -------         DO            
+  D:000EH         SYMBOL        remaining
+  D:0012H         SYMBOL        previous
+  D:0014H         SYMBOL        current
+  D:0016H         SYMBOL        elapsed
+  D:0018H         SYMBOL        stalled
+  -------         ENDDO         
+  C:015BH         LINE#         74
+  C:0163H         LINE#         75
+  C:0163H         LINE#         80
+  C:0168H         LINE#         82
+  C:017AH         LINE#         83
+  C:017AH         LINE#         84
+  C:017DH         LINE#         85
+  C:017DH         LINE#         86
+  C:0196H         LINE#         87
+  C:0196H         LINE#         88
+  C:0199H         LINE#         89
+  C:0199H         LINE#         91
+  C:01D4H         LINE#         93
+  C:01E0H         LINE#         94
+  C:01E0H         LINE#         95
+  C:01E2H         LINE#         96
+  C:01E2H         LINE#         97
+  C:01E9H         LINE#         98
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/28/2026  11:39:07  PAGE 7
+
+
+  C:01E9H         LINE#         99
+  C:01F5H         LINE#         100
+  C:01F5H         LINE#         101
+  C:01F7H         LINE#         102
+  C:01F7H         LINE#         103
+  C:0204H         LINE#         104
+  C:0208H         LINE#         105
+  C:0208H         LINE#         106
+  C:0210H         LINE#         107
+  C:0212H         LINE#         108
+  C:0212H         LINE#         109
+  C:0227H         LINE#         110
+  C:0227H         LINE#         111
+  C:022AH         LINE#         112
+  C:022AH         LINE#         113
+  C:0249H         LINE#         114
+  C:024FH         LINE#         115
+  C:0254H         LINE#         116
+  C:0256H         LINE#         117
+  C:0258H         LINE#         118
+  -------         ENDPROC       _BOARD_DELAYUS
+  -------         PROC          BOARD_INIT
+  C:02F0H         LINE#         124
+  C:02F0H         LINE#         125
+  C:02F0H         LINE#         126
+  C:02F2H         LINE#         127
+  C:02F5H         LINE#         128
+  C:02F8H         LINE#         129
+  C:02FBH         LINE#         130
+  C:02FEH         LINE#         131
+  C:0301H         LINE#         132
+  C:0304H         LINE#         133
+  C:0307H         LINE#         134
+  C:030AH         LINE#         135
+  C:030DH         LINE#         136
+  C:0310H         LINE#         137
+  C:0313H         LINE#         138
+  C:0316H         LINE#         140
+  C:0319H         LINE#         141
+  C:031CH         LINE#         142
+  C:031FH         LINE#         143
+  C:0322H         LINE#         144
+  C:0325H         LINE#         145
+  C:0328H         LINE#         146
+  C:032AH         LINE#         147
+  C:033CH         LINE#         149
+  C:033CH         LINE#         150
+  C:033FH         LINE#         151
+  C:033FH         LINE#         152
+  C:0341H         LINE#         153
+  C:0344H         LINE#         154
+  C:0346H         LINE#         155
+  C:0348H         LINE#         156
+  C:034AH         LINE#         157
+  C:034CH         LINE#         158
+  C:0357H         LINE#         159
+  C:0357H         LINE#         160
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/28/2026  11:39:07  PAGE 8
+
+
+  C:0359H         LINE#         161
+  C:035BH         LINE#         162
+  C:035BH         LINE#         163
+  C:035DH         LINE#         164
+  C:035FH         LINE#         165
+  C:0361H         LINE#         166
+  C:0363H         LINE#         167
+  C:0365H         LINE#         168
+  -------         ENDPROC       BOARD_INIT
+  -------         PROC          TIMER0_ISR
+  C:051DH         LINE#         173
+  C:051FH         LINE#         175
+  C:0527H         LINE#         184
+  -------         ENDPROC       TIMER0_ISR
+  -------         PROC          _BOARD_SELECTOUTPUT
+  D:0007H         SYMBOL        channel
+  -------         DO            
+  C:0542H         SYMBOL        output_bits
+  D:0006H         SYMBOL        output_mask
+  -------         ENDDO         
+  C:047EH         LINE#         191
+  C:047EH         LINE#         192
+  C:047EH         LINE#         201
+  C:0481H         LINE#         202
+  C:0484H         LINE#         203
+  C:0490H         LINE#         204
+  C:0490H         LINE#         206
+  C:0490H         LINE#         207
+  C:0496H         LINE#         208
+  C:049EH         LINE#         209
+  C:049EH         LINE#         210
+  C:04A0H         LINE#         211
+  C:04A1H         LINE#         213
+  C:04A1H         LINE#         214
+  C:04A3H         LINE#         215
+  C:04A3H         LINE#         216
+  -------         ENDPROC       _BOARD_SELECTOUTPUT
+  -------         PROC          BOARD_NOW
+  -------         DO            
+  D:0007H         SYMBOL        timer_interrupt_enabled
+  D:0002H         SYMBOL        ticks
+  -------         ENDDO         
+  C:050AH         LINE#         223
+  C:050AH         LINE#         224
+  C:050AH         LINE#         225
+  C:050EH         LINE#         228
+  C:0510H         LINE#         229
+  C:0514H         LINE#         230
+  C:0518H         LINE#         231
+  C:051CH         LINE#         232
+  -------         ENDPROC       BOARD_NOW
+  -------         PROC          _BOARD_SENDCHAR
+  D:0005H         SYMBOL        character
+  -------         DO            
+  D:0082H         SYMBOL        started_at
+  D:0004H         SYMBOL        guard
+  -------         ENDDO         
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/28/2026  11:39:07  PAGE 9
+
+
+  C:0415H         LINE#         264
+  C:0417H         LINE#         265
+  C:0417H         LINE#         266
+  C:041EH         LINE#         269
+  C:0420H         LINE#         270
+  C:0423H         LINE#         271
+  C:0423H         LINE#         272
+  C:0426H         LINE#         273
+  C:0426H         LINE#         274
+  C:0428H         LINE#         275
+  C:042BH         LINE#         276
+  C:042BH         LINE#         277
+  C:0440H         LINE#         278
+  C:0440H         LINE#         279
+  C:0440H         LINE#         280
+  C:0440H         LINE#         281
+  C:044DH         LINE#         282
+  C:0450H         LINE#         283
+  C:0452H         LINE#         284
+  C:0454H         LINE#         285
+  -------         ENDPROC       _BOARD_SENDCHAR
+  -------         ENDMOD        TEST_BOARD
+
+  -------         MODULE        TEST_REPORT
+  C:0000H         SYMBOL        _ICE_DUMMY_
+  C:04A4H         PUBLIC        _Report_Text
+  C:04C8H         PUBLIC        _Report_Channel
+  -------         PROC          _REPORT_TEXT
+  D:000AH         SYMBOL        text
+  C:04A4H         LINE#         13
+  C:04A8H         LINE#         14
+  C:04A8H         LINE#         15
+  C:04B3H         LINE#         16
+  C:04B3H         LINE#         17
+  C:04B9H         LINE#         18
+  C:04B9H         LINE#         19
+  C:04BBH         LINE#         20
+  C:04BBH         LINE#         21
+  C:04C3H         LINE#         22
+  C:04C5H         LINE#         23
+  C:04C7H         LINE#         24
+  -------         ENDPROC       _REPORT_TEXT
+  -------         PROC          _REPORT_CHANNEL
+  D:000AH         SYMBOL        channel
+  C:04C8H         LINE#         31
+  C:04CAH         LINE#         32
+  C:04CAH         LINE#         33
+  C:04D1H         LINE#         34
+  C:04D1H         LINE#         35
+  C:04D9H         LINE#         36
+  C:04D9H         LINE#         37
+  C:04DBH         LINE#         38
+  C:04DBH         LINE#         39
+  C:04E1H         LINE#         40
+  C:04E1H         LINE#         41
+  C:04E9H         LINE#         42
+  -------         ENDPROC       _REPORT_CHANNEL
+BL51 BANKED LINKER/LOCATER V6.22                                                      11/28/2026  11:39:07  PAGE 10
+
+
+  -------         ENDMOD        TEST_REPORT
+
+  -------         MODULE        ?C?ISTPTR
+  C:000EH         PUBLIC        ?C?ISTPTR
+  -------         ENDMOD        ?C?ISTPTR
+
+  -------         MODULE        ?C?LMUL
+  C:002DH         PUBLIC        ?C?LMUL
+  -------         ENDMOD        ?C?LMUL
+
+  -------         MODULE        ?C?ULDIV
+  C:00B8H         PUBLIC        ?C?ULDIV
+  -------         ENDMOD        ?C?ULDIV
+
+  -------         MODULE        ?C?ULCMP
+  C:014AH         PUBLIC        ?C?ULCMP
+  -------         ENDMOD        ?C?ULCMP
+
+Program Size: data=35.0 xdata=0 code=1350
+LINK/LOCATE RUN COMPLETE.  0 WARNING(S),  0 ERROR(S)

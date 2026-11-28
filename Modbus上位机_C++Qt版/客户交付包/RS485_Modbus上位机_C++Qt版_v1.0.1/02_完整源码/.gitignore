@@ -1,0 +1,26 @@
+﻿# 构建产物
+/build/
+/dist/
+/out/
+/.qt/
+/.vs/
+/work/
+CMakeLists.txt.user*
+*.user
+*.user.*
+
+# 交付 / 打包产物（installer\build 为打包中间目录，含 Setup.exe、Payload.zip、staging）
+/安装包/
+/客户交付包/
+/installer/build/
+
+# 交付压缩包（根目录的完整交付 zip）
+*.zip
+
+# 用户运行数据（程序实际写在 %LOCALAPPDATA%，这里忽略误放到源码目录的副本）
+config.json
+modbus_monitor.db
+modbus_monitor.db-*
+data/
+logs/
+theme-preview.txt

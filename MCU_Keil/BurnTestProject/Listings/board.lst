@@ -1,0 +1,13 @@
+C51 COMPILER V9.54   BOARD                                                                 11/25/2026 11:42:48 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE BOARD
+OBJECT MODULE PLACED IN .\Objects\board.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.EXE board.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.) DEBUG OBJECTEXTEND PRINT(.\Listi
+                    -ngs\board.lst) TABS(2) OBJECT(.\Objects\board.obj)
+
+line level    source
+
+*** ERROR C318 OF board.c: can't open file 'board.c'
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  1 ERROR(S)

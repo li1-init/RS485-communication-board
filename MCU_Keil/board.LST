@@ -1,0 +1,93 @@
+C51 COMPILER V9.54   BOARD                                                                 11/17/2026 11:36:04 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE BOARD
+OBJECT MODULE PLACED IN D:\Users\Administrator\Desktop\项目\rs485通讯板项目\MCU_Keil\Objects\board.obj
+COMPILER INVOKED BY: D:\keil\C51\BIN\C51.exe D:\Users\Administrator\Desktop\项目\rs485通讯板项目\MCU_Keil\board.c OBJECT
+                    -(D:\Users\Administrator\Desktop\项目\rs485通讯板项目\MCU_Keil\Objects\board.obj)
+
+line level    source
+
+   1          #include "board.h"
+   2          
+   3          void board_outputs(unsigned int bits)
+   4          {
+   5   1          /* Optocoupler LED cathodes: LOW=on. OUT5..8 are reversed on P0. */
+   6   1          unsigned char p0 = 0;
+   7   1          unsigned char p2 = P2 & 0xC3;
+   8   1          if (!(bits & 0x001)) p0 |= 0x01;
+   9   1          if (!(bits & 0x002)) p0 |= 0x02;
+  10   1          if (!(bits & 0x004)) p0 |= 0x04;
+  11   1          if (!(bits & 0x008)) p0 |= 0x08;
+  12   1          if (!(bits & 0x010)) p0 |= 0x80;
+  13   1          if (!(bits & 0x020)) p0 |= 0x40;
+  14   1          if (!(bits & 0x040)) p0 |= 0x20;
+  15   1          if (!(bits & 0x080)) p0 |= 0x10;
+  16   1          if (!(bits & 0x100)) p2 |= 0x04;
+  17   1          if (!(bits & 0x200)) p2 |= 0x08;
+  18   1          if (!(bits & 0x400)) p2 |= 0x10;
+  19   1          if (!(bits & 0x800)) p2 |= 0x20;
+  20   1          P0 = p0;
+  21   1          P2 = p2;
+  22   1      }
+  23          
+  24          unsigned int board_inputs(void)
+  25          {
+  26   1          /* Collector pull-ups on MCU side: LOW means active. */
+  27   1          unsigned int bits = 0;
+  28   1          if (!IN1) bits |= 0x001;
+  29   1          if (!IN2) bits |= 0x002;
+  30   1          if (!IN3) bits |= 0x004;
+  31   1          if (!IN4) bits |= 0x008;
+  32   1          if (!IN5) bits |= 0x010;
+  33   1          if (!IN6) bits |= 0x020;
+  34   1          if (!IN7) bits |= 0x040;
+  35   1          if (!IN8) bits |= 0x080;
+  36   1          if (!IN9) bits |= 0x100;
+  37   1          if (!IN10) bits |= 0x200;
+  38   1          if (!IN11) bits |= 0x400;
+  39   1          if (!IN12) bits |= 0x800;
+  40   1          return bits;
+  41   1      }
+  42          
+  43          unsigned int board_adc(unsigned char channel)
+  44          {
+  45   1          unsigned int timeout = 60000U;
+  46   1          /* ADC1..4 on the schematic are hardware channels P1.4..P1.7. */
+  47   1          ADC_CONTR = 0x80 | (channel + 4);
+  48   1          _nop_(); _nop_(); _nop_(); _nop_();
+  49   1          ADC_CONTR |= 0x08;
+  50   1          while (!(ADC_CONTR & 0x10) && --timeout) { }
+  51   1          if (!timeout) return 0xFFFF;
+  52   1          ADC_CONTR &= ~0x10;
+  53   1          return ((unsigned int)ADC_RES << 2) | (ADC_RESL & 3);
+  54   1      }
+C51 COMPILER V9.54   BOARD                                                                 11/17/2026 11:36:04 PAGE 2   
+
+  55          
+  56          void board_init(void)
+  57          {
+  58   1          P0 = 0xFF;
+  59   1          P2 = 0xFF;
+  60   1          P3 = 0xFF;
+  61   1          P4 = 0xFF;
+  62   1          P1 = 0xFF;
+  63   1          RS485_DIR = 0; /* MAX485 DE and /RE tied: low is receive. */
+  64   1          P1ASF = 0xF0;
+  65   1          ADC_CONTR = 0x80;
+  66   1          board_outputs(0);
+  67   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    260    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

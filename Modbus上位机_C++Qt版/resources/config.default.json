@@ -1,0 +1,43 @@
+{
+  "config_version": 3,
+  "slave": 1,
+  "baudrate": 9600,
+  "bytesize": 8,
+  "parity": "N",
+  "stopbits": 1,
+  "timeout_ms": 500,
+  "retry_count": 2,
+  "offline_after": 3,
+  "poll_ms": 2000,
+  "turnaround_ms": 20,
+  "reconnect_delays_ms": [2000, 5000, 10000],
+  "adc_function": 4,
+  "adc_address": 0,
+  "adc_channel_count": 4,
+  "adc_samples_per_channel": 5,
+  "adc_status_register": true,
+  "adc_scale": 0.0048875855,
+  "adc_min": 0,
+  "adc_max": 1023,
+  "input_address": 12,
+  "input_count": 12,
+  "output_address": 0,
+  "output_count": 12,
+  "command_address": 12,
+  "command_count": 5,
+  "direct_output_address": 0,
+  "direct_output_count": 6,
+  "safe_outputs_on_connect": true,
+  "auto_rules_enabled": true,
+  "diagnostic_frames": false,
+  "input_names": [
+    "隔离输入 1", "隔离输入 2", "隔离输入 3", "隔离输入 4",
+    "隔离输入 5", "隔离输入 6", "隔离输入 7", "隔离输入 8",
+    "隔离输入 9", "隔离输入 10", "隔离输入 11", "隔离输入 12"
+  ],
+  "output_names": [
+    "直接输出 1", "直接输出 2", "直接输出 3", "直接输出 4", "直接输出 5", "直接输出 6",
+    "内部逻辑 1", "内部逻辑 2", "内部逻辑 3", "内部逻辑 4", "内部逻辑 5", "内部逻辑 6"
+  ],
+  "command_names": ["命令 1", "命令 2", "命令 3", "命令 4", "命令 5"]
+}
