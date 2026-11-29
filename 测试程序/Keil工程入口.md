@@ -2,6 +2,8 @@
 
 后续开发正式程序优先看 [主程序开发参考：测试基线](主程序开发参考-测试基线/README.md)。其中集中收录每项一份 Keil 工程、一份对应 HEX 和问题复盘；下方入口保留原工程位置。
 
+正式程序的输入编号以[数字 I/O 映射](../rs485通讯板技术资料/功能设计说明.md#正式程序数字输入映射)为准。下列输入测试工程与 HEX 保留旧编号。
+
 用 **Keil µVision（安装 C51 工具链）** 打开对应的 `.uvproj`。在左侧 Project 窗口展开 `Application`、`Board` 或 `Serial Report`，双击 `.c` / `.h` 即可查看、修改源码。修改后保存，选择 **Project → Rebuild all target files**，到工程的 `Objects` 目录取新生成的同名 `.hex`。
 
 | 测试 | 可编辑工程 | 应用入口 |

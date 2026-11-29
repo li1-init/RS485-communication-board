@@ -1,0 +1,53 @@
+# Keil uVision build outputs
+**/Objects/
+**/Listings/
+*.obj
+*.o
+*.hex
+*.ihx
+*.bin
+*.elf
+*.axf
+*.abs
+*.m51
+*.lst
+*.map
+*.lnp
+*.build_log.htm
+*.build_log.txt
+*.uvgui.*
+*.uvopt
+*.uvguix.*
+*.bak
+
+# Build and test artifacts
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+Testing/
+*.log
+*.tmp
+*.d
+*.i
+*.ii
+*.s
+*.a
+*.lib
+*.dll
+*.exe
+
+# Local IDE/editor state
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.swp
+*.swo
+*~
+
+# OS-generated files
+Thumbs.db
+Desktop.ini
+.DS_Store
