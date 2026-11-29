@@ -406,6 +406,21 @@
           </Files>
         </Group>
         <Group>
+          <GroupName>Modbus RTU</GroupName>
+          <Files>
+            <File>
+              <FileName>modbus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus.c</FilePath>
+            </File>
+            <File>
+              <FileName>modbus.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>.\modbus.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
           <GroupName>Serial</GroupName>
           <Files>
             <File>

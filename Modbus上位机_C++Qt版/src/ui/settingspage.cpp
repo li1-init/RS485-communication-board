@@ -119,9 +119,9 @@ QWidget *SettingsPage::buildRegisterGroup()
     form->addRow(QStringLiteral("命令线圈起始地址"), m_commandAddress);
     m_commandCount = makeSpin(1, 5);
     form->addRow(QStringLiteral("命令线圈数量"), m_commandCount);
-    m_directAddress = makeSpin(0, 65535);
+    m_directAddress = makeSpin(0, 0);
     form->addRow(QStringLiteral("直接输出起始地址"), m_directAddress);
-    m_directCount = makeSpin(1, 6);
+    m_directCount = makeSpin(4, 4);
     form->addRow(QStringLiteral("直接输出数量"), m_directCount);
     connect(m_adcChannels, &QSpinBox::valueChanged,
             this, [this] { updateAdcSampleLimit(); });

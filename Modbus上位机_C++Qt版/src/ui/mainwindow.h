@@ -6,6 +6,7 @@
 #include "core/storageworker.h"
 
 #include <QMainWindow>
+#include <QVector>
 
 class QComboBox;
 class QLabel;
@@ -63,7 +64,7 @@ private:
                              bool success,
                              const QString &message);
     void toggleCommand(int index);
-    void toggleDirect(int index);
+    void toggleDirect(int index, bool state);
     void allOff();
     void applyRules(const QVector<monitor::Rule> &rules);
     void applySettings(const monitor::Settings &settings);
@@ -99,6 +100,7 @@ private:
     QVector<monitor::Rule> m_rules;
     QVector<monitor::Rule> m_lastAppliedRules;
     QVector<monitor::Rule> m_pendingRules;
+    QVector<bool> m_pendingDirectStates = QVector<bool>(4, false);
     bool m_ruleUpdatePending = false;
     QString m_workerState = QStringLiteral("disconnected");
     bool m_desiredConnected = false;

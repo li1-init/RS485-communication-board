@@ -121,7 +121,9 @@ MainWindow::MainWindow(QWidget *parent)
     appendLog(QStringLiteral("系统"),
               QStringLiteral("数据目录：%1").arg(m_settingsStore.dataDirectory()));
     appendLog(QStringLiteral("系统"),
-              QStringLiteral("没有硬件时可点击“演示模式”进行完整功能测试。"));
+              m_settings.controlOnlyMode
+                  ? QStringLiteral("控制专用模式：FC05 单线圈控制 OUT0～OUT3。可用“演示模式”验证回包。")
+                  : QStringLiteral("没有硬件时可点击“演示模式”进行完整功能测试。"));
     statusBar()->showMessage(QStringLiteral("就绪"));
 }
 
@@ -161,6 +163,8 @@ void MainWindow::buildUi()
     m_tabs->addTab(m_rulesPage, QStringLiteral("自动规则"));
     m_tabs->addTab(m_recordsPage, QStringLiteral("历史记录"));
     m_tabs->addTab(m_settingsPage, QStringLiteral("参数设置"));
+    m_tabs->setTabVisible(1, !m_settings.controlOnlyMode);
+    m_tabs->setTabVisible(2, !m_settings.controlOnlyMode);
 
     auto *splitter = new QSplitter(Qt::Vertical, root);
     splitter->addWidget(m_tabs);
@@ -185,8 +189,10 @@ QWidget *MainWindow::buildTopBar()
     titles->setSpacing(1);
     auto *title = new QLabel(QStringLiteral("RS485 / Modbus RTU 上位机"), bar);
     title->setObjectName(QStringLiteral("appTitle"));
-    auto *subtitle = new QLabel(
-        QStringLiteral("实时采集 · 自动规则 · 历史记录 · 工业诊断"), bar);
+    const QString subtitleText = m_settings.controlOnlyMode
+        ? QStringLiteral("Modbus RTU · 直接控制 OUT0～OUT3")
+        : QStringLiteral("实时采集 · 自动规则 · 历史记录 · 工业诊断");
+    auto *subtitle = new QLabel(subtitleText, bar);
     subtitle->setObjectName(QStringLiteral("appSubtitle"));
     titles->addWidget(title);
     titles->addWidget(subtitle);
@@ -491,6 +497,9 @@ void MainWindow::startDemo()
 
 void MainWindow::toggleCommand(int index)
 {
+    if (m_settings.controlOnlyMode) {
+        return;
+    }
     if (m_workerState != QStringLiteral("connected")
         && m_workerState != QStringLiteral("online")) {
         return;
@@ -510,10 +519,11 @@ void MainWindow::toggleCommand(int index)
     m_controller->writeActions({action}, QStringLiteral("人工"));
 }
 
-void MainWindow::toggleDirect(int index)
+void MainWindow::toggleDirect(int index, bool state)
 {
     if (m_workerState != QStringLiteral("connected")
         && m_workerState != QStringLiteral("online")) {
+        m_monitorPage->completeDirectCommand(index, false, state);
         return;
     }
     if (index < 0 || index >= m_settings.directOutputCount) {
@@ -524,34 +534,35 @@ void MainWindow::toggleDirect(int index)
     }
     monitor::ControlAction action;
     action.address = m_settings.directOutputAddress + index;
-    action.state = !m_monitorPage->currentOutputs().value(index);
+    action.state = state;
+    m_pendingDirectStates[index] = state;
     if (index < m_settings.outputNames.size()) {
         action.name = m_settings.outputNames.at(index);
     }
-    m_controller->writeActions({action}, QStringLiteral("人工"));
+    m_controller->writeActions({action}, QStringLiteral("OUT%1").arg(index));
 }
 
 void MainWindow::allOff()
 {
     if (QMessageBox::question(
             this, QStringLiteral("全部关闭"),
-            QStringLiteral("将关闭 %1 路命令线圈和 %2 路直接输出，是否继续？")
-                .arg(m_settings.commandCount)
-                .arg(m_settings.directOutputCount),
+            QStringLiteral("将关闭上位机控制的 OUT0～OUT3，是否继续？"),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
         != QMessageBox::Yes) {
         return;
     }
     QVector<monitor::ControlAction> actions;
-    for (int index = 0; index < m_settings.commandCount; ++index) {
-        actions.append({m_settings.commandAddress + index, false,
-                        QStringLiteral("命令%1").arg(index + 1)});
+    if (!m_settings.controlOnlyMode) {
+        for (int index = 0; index < m_settings.commandCount; ++index) {
+            actions.append({m_settings.commandAddress + index, false,
+                            QStringLiteral("命令%1").arg(index + 1)});
+        }
     }
     for (int index = 0; index < m_settings.directOutputCount; ++index) {
         actions.append({m_settings.directOutputAddress + index, false,
                         QStringLiteral("直接输出%1").arg(index + 1)});
     }
-    m_controller->writeActions(actions, QStringLiteral("人工全部关闭"));
+    m_controller->writeActions(actions, QStringLiteral("全部关闭"));
 }
 
 void MainWindow::applyRules(const QVector<monitor::Rule> &rules)
@@ -737,6 +748,30 @@ void MainWindow::handleCommandResult(const QString &source,
                                      bool success,
                                      const QString &message)
 {
+    if (source == QStringLiteral("全部关闭")) {
+        for (int index = 0; index < m_settings.directOutputCount; ++index) {
+            m_monitorPage->completeDirectCommand(index, success, false);
+        }
+        statusBar()->showMessage(
+            success ? QStringLiteral("MCU 已确认 OUT0～OUT3 全部关闭")
+                    : QStringLiteral("全关命令未全部确认，输出状态未知"),
+            5000);
+    } else if (source.startsWith(QStringLiteral("OUT"))) {
+        bool ok = false;
+        const int index = source.mid(3).toInt(&ok);
+        if (ok && index >= 0 && index < m_settings.directOutputCount) {
+            const bool state = m_pendingDirectStates.at(index);
+            m_monitorPage->completeDirectCommand(index, success, state);
+            statusBar()->showMessage(
+                success
+                    ? QStringLiteral("MCU 已确认 OUT%1 %2")
+                          .arg(index)
+                          .arg(state ? QStringLiteral("ON")
+                                     : QStringLiteral("OFF"))
+                    : QStringLiteral("OUT%1 未收到有效确认，结果未知").arg(index),
+                5000);
+        }
+    }
     appendLog(QStringLiteral("控制"), QStringLiteral("%1：%2").arg(source, message),
               success ? QStringLiteral("info") : QStringLiteral("warning"));
 }

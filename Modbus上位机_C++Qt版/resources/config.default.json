@@ -26,8 +26,9 @@
   "command_address": 12,
   "command_count": 5,
   "direct_output_address": 0,
-  "direct_output_count": 6,
+  "direct_output_count": 4,
   "safe_outputs_on_connect": true,
+  "control_only_mode": true,
   "auto_rules_enabled": true,
   "diagnostic_frames": false,
   "input_names": [
@@ -36,8 +37,8 @@
     "隔离输入 9", "隔离输入 10", "隔离输入 11", "隔离输入 12"
   ],
   "output_names": [
-    "直接输出 1", "直接输出 2", "直接输出 3", "直接输出 4", "直接输出 5", "直接输出 6",
-    "内部逻辑 1", "内部逻辑 2", "内部逻辑 3", "内部逻辑 4", "内部逻辑 5", "内部逻辑 6"
+    "上位机控制", "上位机控制", "上位机控制", "上位机控制",
+    "升降", "罩合拢", "喷漆", "吸气", "其他功能", "其他功能", "其他功能", "其他功能"
   ],
   "command_names": ["命令 1", "命令 2", "命令 3", "命令 4", "命令 5"]
 }

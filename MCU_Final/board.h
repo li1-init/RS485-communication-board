@@ -24,8 +24,15 @@ uint32_t Board_Now(void);
  */
 uint8_t Board_ReadActiveInputs(void);
 
-/** @brief 按实物端子映射提交输出位图。
- * @param enabled 位 0～11 分别对应 OUT0～OUT11，置位开启；0 表示全关。
+/** @brief 更新实体按钮状态机使用的输出位图，保留上位机输出。
+ * @param enabled 位 4～11 对应 OUT4～OUT11，置位开启；未使用位忽略。
  */
-void Board_WriteOutputs(uint16_t enabled);
+void Board_WriteSequenceOutputs(uint16_t enabled);
+
+/** @brief 更新上位机直接控制的逻辑输出 OUT0～OUT3。
+ * @param channel 逻辑输出编号 0～3。
+ * @param enabled true 开启，false 关闭。
+ * @return false 表示通道超出上位机控制范围。
+ */
+bool Board_SetHostOutput(uint8_t channel, bool enabled);
 #endif

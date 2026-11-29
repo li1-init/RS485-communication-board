@@ -25,12 +25,12 @@ const QStringList kInputNames{
 };
 
 const QStringList kOutputNames{
-    QStringLiteral("直接输出 1"), QStringLiteral("直接输出 2"),
-    QStringLiteral("直接输出 3"), QStringLiteral("直接输出 4"),
-    QStringLiteral("直接输出 5"), QStringLiteral("直接输出 6"),
-    QStringLiteral("内部逻辑 1"), QStringLiteral("内部逻辑 2"),
-    QStringLiteral("内部逻辑 3"), QStringLiteral("内部逻辑 4"),
-    QStringLiteral("内部逻辑 5"), QStringLiteral("内部逻辑 6"),
+    QStringLiteral("上位机控制"), QStringLiteral("上位机控制"),
+    QStringLiteral("上位机控制"), QStringLiteral("上位机控制"),
+    QStringLiteral("升降"), QStringLiteral("罩合拢"),
+    QStringLiteral("喷漆"), QStringLiteral("吸气"),
+    QStringLiteral("其他功能"), QStringLiteral("其他功能"),
+    QStringLiteral("其他功能"), QStringLiteral("其他功能"),
 };
 
 const QStringList kCommandNames{
@@ -143,10 +143,8 @@ Settings Settings::fromJson(const QJsonObject &object)
     s.outputCount = readInt("output_count", s.outputCount, 1, 12);
     s.commandAddress = readInt("command_address", s.commandAddress, 0, 65535);
     s.commandCount = readInt("command_count", s.commandCount, 1, 5);
-    s.directOutputAddress = readInt(
-        "direct_output_address", s.directOutputAddress, 0, 65535);
-    s.directOutputCount = readInt(
-        "direct_output_count", s.directOutputCount, 1, 6);
+    s.directOutputAddress = 0; /* 本阶段固定控制 Modbus 线圈 OUT0～OUT3。 */
+    s.directOutputCount = 4; /* UI 开关与 MCU 可写线圈数保持一致。 */
 
     // v2 的默认映射把命令状态与物理输入混在 FC02 0～11。
     // v3 使用固件的扩展映射：物理输入 IN1～IN12 位于 FC02 12～23，
@@ -177,6 +175,8 @@ Settings Settings::fromJson(const QJsonObject &object)
 
     s.safeOutputsOnConnect = object.value(QStringLiteral("safe_outputs_on_connect"))
                                  .toBool(s.safeOutputsOnConnect);
+    s.controlOnlyMode = object.value(QStringLiteral("control_only_mode"))
+                            .toBool(s.controlOnlyMode);
     s.autoRulesEnabled = object.value(QStringLiteral("auto_rules_enabled"))
                              .toBool(s.autoRulesEnabled);
     s.diagnosticFrames = object.value(QStringLiteral("diagnostic_frames"))
@@ -241,6 +241,7 @@ QJsonObject Settings::toJson() const
         {QStringLiteral("direct_output_address"), directOutputAddress},
         {QStringLiteral("direct_output_count"), directOutputCount},
         {QStringLiteral("safe_outputs_on_connect"), safeOutputsOnConnect},
+        {QStringLiteral("control_only_mode"), controlOnlyMode},
         {QStringLiteral("auto_rules_enabled"), autoRulesEnabled},
         {QStringLiteral("diagnostic_frames"), diagnosticFrames},
         {QStringLiteral("input_names"), namesArray(inputNames)},

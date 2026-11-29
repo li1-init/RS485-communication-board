@@ -16,8 +16,46 @@
 #define TIMER0_SELF_TEST_POLLS 2048U /* 自检轮询上限，停表时保持全关。 */
 #define BOARD_OUT_COUNT 12U /* 物理输出总数。 */
 #define PORT0_OUT_COUNT 8U /* OUT0～OUT7 位于 P0，其余位于 P2。 */
+#define HOST_OUT_COUNT 4U /* 上位机只控制逻辑 OUT0～OUT3。 */
+#define SEQUENCE_OUTPUT_MASK 0x0FF0U /* 实体按钮状态机控制 OUT4～OUT11。 */
 
 static volatile uint32_t g_ticks; /* ISR 异步更新的 32 位节拍，volatile 禁止缓存快照。 */
+static uint16_t g_host_outputs; /* 上位机直接控制的 OUT0～OUT3。 */
+static uint16_t g_sequence_outputs; /* 实体按钮状态机控制的 OUT4～OUT11。 */
+
+/** @brief 将两个输出所有者的状态合并后提交到端口。
+ */
+static void write_output_ports(void)
+{
+    uint16_t enabled = g_host_outputs | g_sequence_outputs; /* 两个模块拥有互不重叠的输出位。 */
+    uint8_t index; /* 遍历输出映射表，将有效位转换为低有效端口锁存值。 */
+    uint8_t port0 = PORT_RELEASED; /* P0 默认全部关闭。 */
+    uint8_t port2 = PORT_RELEASED; /* P2 默认全部关闭。 */
+    uint16_t mask = 1U; /* 从逻辑 OUT0 开始匹配端口掩码表。 */
+    static const uint8_t code pin_masks[BOARD_OUT_COUNT] = /* 下标为零起始逻辑 OUT 编号。 */
+    {
+        0x08U, 0x04U, 0x02U, 0x01U, 0x10U, 0x20U, 0x40U, 0x80U,
+        0x20U, 0x10U, 0x08U, 0x04U
+    };
+
+    for (index = 0U; index < BOARD_OUT_COUNT; ++index) /* 逐路计算完整端口状态。 */
+    {
+        if ((enabled & mask) != 0U) /* 置位表示对应低有效输出开启。 */
+        {
+            if (index < PORT0_OUT_COUNT) /* OUT0～OUT7 位于 P0。 */
+            {
+                port0 &= (uint8_t)~pin_masks[index]; /* 拉低选中的 P0 引脚。 */
+            }
+            else /* OUT8～OUT11 位于 P2。 */
+            {
+                port2 &= (uint8_t)~pin_masks[index]; /* 拉低选中的 P2 引脚。 */
+            }
+        }
+        mask <<= 1U; /* 移至下一逻辑通道。 */
+    }
+    P2 = port2; /* 仅修改输出位，P2 输入锁存仍为高。 */
+    P0 = port0; /* 一次提交 P0 的完整状态。 */
+}
 
 /** @brief 设置安全 GPIO 电平，并验证 Timer0 能推进后开放时基中断。
  * @return true 表示自检通过，false 表示停表且输出保持关闭。
@@ -29,6 +67,8 @@ bool Board_Init(void)
     EA = false; /* GPIO 和计数准备好前禁止中断。 */
     P0 = PORT_RELEASED; /* 切换推挽之前先将八路输出关断。 */
     P2 = PORT_RELEASED; /* 同时关断另外四路，输入锁存保持高。 */
+    g_host_outputs = 0U; /* 上电时上位机控制输出默认为关闭。 */
+    g_sequence_outputs = 0U; /* 上电时实体按钮动作输出默认为关闭。 */
     P3 |= P3_INPUT_MASK; /* 释放输入锁存，保留闲置外设脚。 */
     P4 |= P4_INPUT_MASK; /* 释放输入锁存，由外部上拉定义空闲电平。 */
     P0M1 = 0U; /* P0 推挽模式的 M1 全清。 */
@@ -98,35 +138,35 @@ uint8_t Board_ReadActiveInputs(void)
     return active_inputs; /* 业务层不再直接读取端口寄存器。 */
 }
 
-/** @brief 按实板映射更新全部输出，保留 P2 输入锁存电平。
- * @param enabled OUT0～OUT11 的逻辑开启位图，未置位的输出关闭。
+/** @brief 更新实体按钮状态机输出，保留上位机输出和 P2 输入锁存。
+ * @param enabled OUT4～OUT11 的逻辑开启位图，未置位的输出关闭。
  */
-void Board_WriteOutputs(uint16_t enabled)
+void Board_WriteSequenceOutputs(uint16_t enabled)
 {
-    static const uint8_t code pin_masks[BOARD_OUT_COUNT] = /* 数组下标就是零起始 OUT 编号。 */
-    {
-        0x08U, 0x04U, 0x02U, 0x01U, 0x10U, 0x20U, 0x40U, 0x80U, /* 逻辑 OUT0～7 对应 PCB 丝印 OUT1～8 / P0。 */
-        0x20U, 0x10U, 0x08U, 0x04U /* 逻辑 OUT8～11 对应 PCB 丝印 OUT9～12 / P2。 */
-    };
-    uint8_t index; /* 遍历 12 个已知输出位，不超出映射表。 */
-    uint8_t port0 = PORT_RELEASED; /* P0 目标锁存值，默认关闭全部输出。 */
-    uint8_t port2 = PORT_RELEASED; /* P2 目标锁存值，输入位始终保持为高。 */
+    g_sequence_outputs = enabled & SEQUENCE_OUTPUT_MASK; /* 不改动上位机独占的 OUT0～OUT3。 */
+    write_output_ports(); /* 合并两个模块状态后刷新 GPIO。 */
+}
 
-    for (index = 0U; index < BOARD_OUT_COUNT; ++index) /* 逐个位把逻辑开启翻译成低电平。 */
+/** @brief 更新一个上位机直接控制的逻辑输出。
+ * @return true 表示 OUT0～OUT3 已更新。
+ */
+bool Board_SetHostOutput(uint8_t channel, bool enabled)
+{
+    uint16_t mask; /* 当前输出对应的逻辑位。 */
+
+    if (channel >= HOST_OUT_COUNT) /* 不允许远程写入实体按钮动作输出。 */
     {
-        if ((enabled & 1U) != 0U) /* 低位表示本次要开启对应实物端子。 */
-        {
-            if (index < PORT0_OUT_COUNT) /* 前八路属于 P0。 */
-            {
-                port0 &= (uint8_t)~pin_masks[index]; /* 仅拉低选中的 P0 引脚。 */
-            }
-            else /* 后四路属于 P2。 */
-            {
-                port2 &= (uint8_t)~pin_masks[index]; /* 仅拉低输出位，不改输入位锁存。 */
-            }
-        }
-        enabled >>= 1U; /* 将下一路移入最低位。 */
+        return false; /* 由 Modbus 层返回非法地址异常。 */
     }
-    P2 = port2; /* 先提交 P2 上的输出复位，再统一更新 P0。 */
-    P0 = port0; /* 同一端口上的第三路与 OUT7 通过同一写入切换。 */
+    mask = (uint16_t)(1U << channel); /* 生成 OUT0～OUT3 的单路掩码。 */
+    if (enabled) /* 写 1 表示开启目标输出。 */
+    {
+        g_host_outputs |= mask; /* 保留其他上位机输出状态。 */
+    }
+    else /* 写 0 表示关闭目标输出。 */
+    {
+        g_host_outputs &= (uint16_t)~mask; /* 只清除请求的目标位。 */
+    }
+    write_output_ports(); /* 刷新 GPIO，同时保留实体按钮动作状态。 */
+    return true; /* 输出已接受并提交。 */
 }

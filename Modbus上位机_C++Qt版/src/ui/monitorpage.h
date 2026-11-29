@@ -41,13 +41,14 @@ public:
     void setSettings(const monitor::Settings &settings);
     void updateSample(const monitor::Sample &sample);
     void setControlsEnabled(bool enabled);
+    void completeDirectCommand(int index, bool success, bool state);
     QDateTime lastSampleTime() const { return m_lastSampleTime; }
     QVector<bool> currentCommandStates() const { return m_commands; }
     QVector<bool> currentOutputs() const { return m_outputs; }
 
 signals:
     void commandToggled(int index);
-    void directToggled(int index);
+    void directToggled(int index, bool state);
     void allOffRequested();
 
 private:
@@ -70,6 +71,7 @@ private:
     QVector<IoRow *> m_outputRows;
     QVector<QPushButton *> m_commandButtons;
     QVector<QPushButton *> m_directButtons;
+    QVector<bool> m_pendingDirect = QVector<bool>(4, false);
     QPushButton *m_allOff = nullptr;
     QVector<bool> m_inputs = QVector<bool>(12, false);
     QVector<bool> m_outputs = QVector<bool>(12, false);

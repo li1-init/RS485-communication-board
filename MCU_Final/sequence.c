@@ -108,7 +108,7 @@ static uint16_t select_third(uint8_t events)
  */
 static void switch_outputs(uint16_t enabled, SequencePhase next)
 {
-    Board_WriteOutputs(enabled); /* 按实物端子一次提交本阶段的完整位图。 */
+    Board_WriteSequenceOutputs(enabled); /* 只更新实体按钮专属的 OUT4～OUT11。 */
     g_sequence.switched_at = Board_Now(); /* 从 GPIO 写完后计保持时间。 */
     g_sequence.phase = next; /* 本轮只提交一次，后续轮询检查下一阶段。 */
 }

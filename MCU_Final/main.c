@@ -2,6 +2,7 @@
  * @brief 启动板级硬件并轮询硬件触发动作。
  */
 #include "board.h"
+#include "modbus.h"
 #include "serial.h"
 #include "sequence.h"
 
@@ -19,10 +20,7 @@ void main(void)
     Sequence_Init(); /* 初始化输入资格和动作状态，避免上电误触发。 */
     for (;;) /* 工作期间持续扫描，全部定时由硬件节拍推进。 */
     {
-        uint8_t button = Sequence_Poll(); /* 获取本轮唯一接受的按钮触发；忙时按键返回零。 */
-        if (button != 0U) /* 只报告新接受的触发，动作过程和释放状态不重复打印。 */
-        {
-            Serial_SendButtonTrigger(button); /* 在板载 USB 串口打印“按钮N触发”并换行。 */
-        }
+        Modbus_Poll(); /* 收到有效 FC05 并提交 OUT0～OUT3 后才回送确认帧。 */
+        Sequence_Poll(); /* 继续独立处理四个实体按钮和 OUT4～OUT11 动作。 */
     }
 }

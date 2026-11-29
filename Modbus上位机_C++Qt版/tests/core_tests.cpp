@@ -24,6 +24,7 @@ private slots:
     void simulatorRegisters();
     void simulatorPhysicalInputs();
     void simulatorWrites();
+    void simulatorHostDirectOutputs();
     void settingsRoundTrip();
     void settingsMigratesLegacyInputMap();
     void storageRoundTrip();
@@ -113,20 +114,59 @@ void CoreTests::simulatorWrites()
     QVERIFY(monitor::parseBitResponse(simulator.read(64), 1, 1, 1).first());
 }
 
+void CoreTests::simulatorHostDirectOutputs()
+{
+    monitor::SimulatorSerial simulator(1);
+    for (int address = 0; address < 4; ++address) {
+        const QByteArray onRequest = monitor::writeSingleCoil(1, address, true);
+        simulator.write(onRequest);
+        QVERIFY(monitor::parseWriteSingleCoilResponse(
+            onRequest, simulator.read(64), 1));
+
+        simulator.write(monitor::readCoils(1, address, 1));
+        QVERIFY(monitor::parseBitResponse(
+            simulator.read(64), 1, 1, 1).first());
+
+        const QByteArray offRequest = monitor::writeSingleCoil(1, address, false);
+        simulator.write(offRequest);
+        QVERIFY(monitor::parseWriteSingleCoilResponse(
+            offRequest, simulator.read(64), 1));
+
+        simulator.write(monitor::readCoils(1, address, 1));
+        QVERIFY(!monitor::parseBitResponse(
+            simulator.read(64), 1, 1, 1).first());
+    }
+}
+
 void CoreTests::settingsRoundTrip()
 {
+    const monitor::Settings defaults = monitor::Settings::defaults();
+    QCOMPARE(defaults.directOutputAddress, 0);
+    QCOMPARE(defaults.directOutputCount, 4);
+    QVERIFY(defaults.controlOnlyMode);
+    QJsonObject alternateDirectMap = defaults.toJson();
+    alternateDirectMap.insert(QStringLiteral("direct_output_address"), 20);
+    alternateDirectMap.insert(QStringLiteral("direct_output_count"), 2);
+    const monitor::Settings fixedDirectMap =
+        monitor::Settings::fromJson(alternateDirectMap);
+    QCOMPARE(fixedDirectMap.directOutputAddress, 0);
+    QCOMPARE(fixedDirectMap.directOutputCount, 4);
+
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
     monitor::SettingsStore store(temp.path());
     monitor::Settings settings = monitor::Settings::defaults();
     settings.pollMs = 4321;
     settings.commandAddress = 77;
+    settings.controlOnlyMode = false;
     settings.inputNames[0] = QStringLiteral("测试名称");
     QString error;
     QVERIFY2(store.save(settings, &error), error.toUtf8().constData());
     const monitor::Settings actual = store.load();
     QCOMPARE(actual.pollMs, 4321);
     QCOMPARE(actual.commandAddress, 77);
+    QCOMPARE(actual.directOutputCount, 4);
+    QVERIFY(!actual.controlOnlyMode);
     QCOMPARE(actual.inputNames.first(), QStringLiteral("测试名称"));
 }
 

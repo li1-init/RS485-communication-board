@@ -74,9 +74,14 @@ MonitorPage::MonitorPage(const monitor::Settings &settings, QWidget *parent)
     auto *contentLayout = new QVBoxLayout(content);
     contentLayout->setContentsMargins(0, 0, 0, 0);
     contentLayout->setSpacing(10);
-    contentLayout->addWidget(buildAdcPanel());
-    contentLayout->addWidget(buildIoPanels(), 1);
-    contentLayout->addWidget(buildControlPanel());
+    if (m_settings.controlOnlyMode) {
+        contentLayout->addWidget(buildControlPanel());
+        contentLayout->addStretch(1);
+    } else {
+        contentLayout->addWidget(buildAdcPanel());
+        contentLayout->addWidget(buildIoPanels(), 1);
+        contentLayout->addWidget(buildControlPanel());
+    }
     scroll->setWidget(content);
     pageLayout->addWidget(scroll);
     updateHeadings();
@@ -138,18 +143,18 @@ QWidget *MonitorPage::buildIoPanels()
     }
 
     m_outputPanel = new GroupPanel(QString(), container);
-    m_outputPanel->addSectionLabel(QStringLiteral("直接输出 OUT1～OUT6"));
-    for (int index = 0; index < 6; ++index) {
+    m_outputPanel->addSectionLabel(QStringLiteral("上位机输出 OUT0～OUT3"));
+    for (int index = 0; index < 4; ++index) {
         auto *row = new IoRow(
-            QStringLiteral("OUT%1").arg(index + 1, 2, 10, QLatin1Char('0')),
+            QStringLiteral("OUT%1").arg(index),
             m_settings.outputNames.at(index), m_outputPanel);
         m_outputPanel->addWidget(row);
         m_outputRows.append(row);
     }
-    m_outputPanel->addSectionLabel(QStringLiteral("内部逻辑 OUT7～OUT12（只读）"));
-    for (int index = 6; index < 12; ++index) {
+    m_outputPanel->addSectionLabel(QStringLiteral("MCU 动作输出 OUT4～OUT11"));
+    for (int index = 4; index < 12; ++index) {
         auto *row = new IoRow(
-            QStringLiteral("OUT%1").arg(index + 1, 2, 10, QLatin1Char('0')),
+            QStringLiteral("OUT%1").arg(index),
             m_settings.outputNames.at(index), m_outputPanel);
         m_outputPanel->addWidget(row);
         m_outputRows.append(row);
@@ -167,44 +172,36 @@ QFrame *MonitorPage::buildControlPanel()
     layout->setContentsMargins(11, 11, 11, 11);
     layout->setHorizontalSpacing(7);
     layout->setVerticalSpacing(8);
-    auto *title = new QLabel(QStringLiteral("控制命令"), panel);
+    auto *title = new QLabel(QStringLiteral("OUT0～OUT3 控制"), panel);
     title->setObjectName(QStringLiteral("groupTitle"));
     auto *note = new QLabel(
-        QStringLiteral("命令与直接输出均使用 FC05，并等待设备确认"), panel);
+        QStringLiteral("Modbus RTU FC05 · 收到 MCU 回显确认后更新开关状态"), panel);
     note->setObjectName(QStringLiteral("appSubtitle"));
     layout->addWidget(title, 0, 0, 1, 2);
-    layout->addWidget(note, 0, 2, 1, 7);
+    layout->addWidget(note, 0, 2, 1, 3);
 
-    auto *commandLabel = new QLabel(QStringLiteral("命令触发"), panel);
-    commandLabel->setObjectName(QStringLiteral("sectionLabel"));
-    layout->addWidget(commandLabel, 1, 0);
-    for (int index = 0; index < 5; ++index) {
+    for (int index = 0; index < 4; ++index) {
         auto *button = new QPushButton(
-            QStringLiteral("命令%1  OFF").arg(index + 1), panel);
-        connect(button, &QPushButton::clicked, this, [this, index] {
-            emit commandToggled(index);
+            QStringLiteral("OUT%1  OFF").arg(index), panel);
+        button->setCheckable(true);
+        button->setToolTip(m_settings.outputNames.at(index));
+        connect(button, &QPushButton::clicked, this, [this, index](bool checked) {
+            m_pendingDirect[index] = true;
+            QPushButton *pendingButton = m_directButtons.at(index);
+            pendingButton->setEnabled(false);
+            pendingButton->setText(QStringLiteral("OUT%1  待确认").arg(index));
+            pendingButton->setProperty("state", QStringLiteral("pending"));
+            repolish(pendingButton);
+            emit directToggled(index, checked);
         });
-        layout->addWidget(button, 1, index + 1);
-        m_commandButtons.append(button);
-    }
-
-    auto *directLabel = new QLabel(QStringLiteral("直接输出"), panel);
-    directLabel->setObjectName(QStringLiteral("sectionLabel"));
-    layout->addWidget(directLabel, 2, 0);
-    for (int index = 0; index < 6; ++index) {
-        auto *button = new QPushButton(
-            QStringLiteral("OUT%1  OFF").arg(index + 1), panel);
-        connect(button, &QPushButton::clicked, this, [this, index] {
-            emit directToggled(index);
-        });
-        layout->addWidget(button, 2, index + 1);
+        layout->addWidget(button, 1, index);
         m_directButtons.append(button);
     }
     m_allOff = new QPushButton(QStringLiteral("全部关闭"), panel);
     m_allOff->setProperty("role", QStringLiteral("danger"));
     connect(m_allOff, &QPushButton::clicked, this, &MonitorPage::allOffRequested);
-    layout->addWidget(m_allOff, 1, 7, 2, 1);
-    for (int column = 1; column < 7; ++column) {
+    layout->addWidget(m_allOff, 1, 4);
+    for (int column = 0; column < 5; ++column) {
         layout->setColumnStretch(column, 1);
     }
     setControlsEnabled(false);
@@ -253,6 +250,9 @@ void MonitorPage::rebuildNames()
     for (int index = 0; index < m_commandButtons.size(); ++index) {
         m_commandButtons[index]->setToolTip(m_settings.commandNames.at(index));
     }
+    for (int index = 0; index < m_directButtons.size(); ++index) {
+        m_directButtons[index]->setToolTip(m_settings.outputNames.at(index));
+    }
 }
 
 void MonitorPage::setControlsEnabled(bool enabled)
@@ -273,11 +273,13 @@ void MonitorPage::updateControlAvailability()
         const int index = m_directButtons.indexOf(button);
         button->setVisible(index < m_settings.directOutputCount);
         button->setEnabled(m_controlsEnabled
-                           && index < m_settings.directOutputCount);
+                           && index < m_settings.directOutputCount
+                           && !m_pendingDirect.at(index));
     }
     m_allOff->setEnabled(m_controlsEnabled);
     for (int index = 0; index < m_adcCards.size(); ++index) {
-        m_adcCards[index]->setVisible(index < m_settings.adcChannelCount);
+        m_adcCards[index]->setVisible(!m_settings.controlOnlyMode
+                                      && index < m_settings.adcChannelCount);
     }
     for (int index = 0; index < m_inputRows.size(); ++index) {
         m_inputRows[index]->setVisible(index < m_settings.inputCount);
@@ -358,12 +360,43 @@ void MonitorPage::updateControlButtons()
         const bool active = m_outputs.at(index);
         m_directButtons[index]->setText(
             QStringLiteral("OUT%1  %2")
-                .arg(index + 1)
+                .arg(index)
                 .arg(active ? QStringLiteral("ON") : QStringLiteral("OFF")));
         m_directButtons[index]->setProperty(
             "state", active ? QStringLiteral("on") : QStringLiteral("off"));
         repolish(m_directButtons[index]);
     }
+}
+
+void MonitorPage::completeDirectCommand(int index,
+                                        bool success,
+                                        bool state)
+{
+    if (index < 0 || index >= m_directButtons.size()) {
+        return;
+    }
+    m_pendingDirect[index] = false;
+    QPushButton *button = m_directButtons.at(index);
+    if (success) {
+        m_outputs[index] = state;
+        const QString stamp = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
+        m_outputTimes[index] = stamp;
+        m_outputRows.at(index)->setState(state, stamp);
+        button->setChecked(state);
+        button->setText(QStringLiteral("OUT%1  MCU 已确认 %2")
+                            .arg(index)
+                            .arg(state ? QStringLiteral("ON")
+                                       : QStringLiteral("OFF")));
+        button->setProperty("state", state ? QStringLiteral("on")
+                                            : QStringLiteral("off"));
+    } else {
+        button->setChecked(m_outputs.at(index));
+        button->setText(QStringLiteral("OUT%1  结果未知").arg(index));
+        button->setProperty("state", QStringLiteral("unknown"));
+    }
+    button->setEnabled(m_controlsEnabled
+                       && index < m_settings.directOutputCount);
+    repolish(button);
 }
 
 } // namespace ui

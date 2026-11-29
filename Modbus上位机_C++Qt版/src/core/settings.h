@@ -38,9 +38,10 @@ struct Settings {
     int commandAddress = 12;
     int commandCount = 5;
     int directOutputAddress = 0;
-    int directOutputCount = 6;
+    int directOutputCount = 4;
 
     bool safeOutputsOnConnect = true;
+    bool controlOnlyMode = true;
     bool autoRulesEnabled = true;
     bool diagnosticFrames = false;
 

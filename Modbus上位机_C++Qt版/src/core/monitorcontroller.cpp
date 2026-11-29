@@ -480,6 +480,11 @@ void MonitorController::pollOnce()
     if (!m_channel) {
         return;
     }
+    if (m_settings.controlOnlyMode) {
+        m_nextPollAt = QDateTime::currentMSecsSinceEpoch()
+            + std::max(200, m_settings.pollMs);
+        return;
+    }
     try {
         const Settings settings = m_settings;
         const int channelCount = settings.adcChannelCount;
@@ -892,12 +897,14 @@ bool MonitorController::shouldReport(const QString &key,
 bool MonitorController::allOff()
 {
     QVector<ControlAction> actions;
-    for (int index = 0; index < m_settings.commandCount; ++index) {
-        actions.append({
-            m_settings.commandAddress + index,
-            false,
-            QStringLiteral("命令%1").arg(index + 1),
-        });
+    if (!m_settings.controlOnlyMode) {
+        for (int index = 0; index < m_settings.commandCount; ++index) {
+            actions.append({
+                m_settings.commandAddress + index,
+                false,
+                QStringLiteral("命令%1").arg(index + 1),
+            });
+        }
     }
     for (int index = 0; index < m_settings.directOutputCount; ++index) {
         actions.append({
